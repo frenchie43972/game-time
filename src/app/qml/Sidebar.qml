@@ -32,6 +32,7 @@ Rectangle {
                     required property var modelData
                     label: modelData.name
                     glyph: modelData.glyph
+                    count: SystemCatalog.collectionCount(modelData.id)
                     selected: root.currentId === modelData.id
                     onClicked: root.selected(modelData.id)
                 }
@@ -40,12 +41,14 @@ Rectangle {
             SectionLabel { text: "SYSTEMS"; Layout.topMargin: 20 }
 
             Repeater {
-                model: SystemCatalog.systems
+                model: Library.systems
                 delegate: SidebarItem {
                     required property var modelData
                     label: modelData.name
                     detail: modelData.maker + " · " + modelData.year
                     dotColor: modelData.color
+                    count: modelData.count
+                    opacity: modelData.count > 0 || selected ? 1 : 0.55
                     selected: root.currentId === modelData.id
                     onClicked: root.selected(modelData.id)
                 }

@@ -1,0 +1,287 @@
+#include "LibraryController.h"
+
+#include "GameController.h"
+#include "core/Paths.h"
+#include "library/Systems.h"
+
+#include <QDateTime>
+#include <QFileInfo>
+
+#include <algorithm>
+#include <utility>
+#include <QDesktopServices>
+#include <QDir>
+#include <QProcess>
+#include <QJSEngine>
+#include <QLocale>
+#include <QUrl>
+
+LibraryController *LibraryController::s_instance = nullptr;
+
+LibraryController::LibraryController(GameController *gameController, QObject *parent)
+    : QObject(parent)
+    , m_gameController(gameController)
+    , m_scanner(gt::paths::libraryFile(), gt::paths::databaseDir())
+    , m_datDownloader(gt::paths::databaseDir())
+    , m_boxArt(gt::paths::thumbnailsDir())
+{
+    Q_ASSERT(!s_instance);
+    s_instance = this;
+
+    connect(&m_scanner, &gt::LibraryScanner::progress, this, [this](int done, int total) {
+        m_scanDone = done;
+        m_scanTotal = total;
+        emit scanProgressChanged();
+        setBusyText(total > 0 ? QStringLiteral("Scanning games… %1 / %2").arg(done).arg(total)
+                              : QStringLiteral("Looking for games…"));
+    });
+    connect(&m_scanner, &gt::LibraryScanner::finished, this, [this](gt::LibraryScanner::Result r) {
+        setBusyText({});
+        reload();
+        if (r.added || r.removed)
+            emit message(QStringLiteral("Library updated: %1 added, %2 removed").arg(r.added).arg(r.removed));
+        if (m_rescanQueued) {
+            m_rescanQueued = false;
+            startScan(std::exchange(m_forceQueued, false));
+        }
+    });
+    connect(&m_datDownloader, &gt::DatDownloader::finished, this, [this](int, int failed) {
+        if (failed > 0)
+            emit message(QStringLiteral("Couldn't download %1 game database(s). Games will be named from file names.")
+                             .arg(failed));
+        setBusyText(QStringLiteral("Looking for games…"));
+        m_scanner.start(m_folders, std::exchange(m_forceQueued, false));
+    });
+    connect(&m_boxArt, &gt::BoxArtCache::ready, this,
+            [this](qint64 id, const QString &path) { m_games.setBoxArt(id, path); });
+
+    connect(gameController, &GameController::gameStarted, this, &LibraryController::onGameStarted);
+    connect(gameController, &GameController::gameStopped, this, &LibraryController::onGameStopped);
+}
+
+LibraryController::~LibraryController()
+{
+    m_scanner.cancel();
+    s_instance = nullptr;
+}
+
+LibraryController *LibraryController::create(QQmlEngine *, QJSEngine *)
+{
+    QJSEngine::setObjectOwnership(s_instance, QJSEngine::CppOwnership);
+    return s_instance;
+}
+
+bool LibraryController::open()
+{
+    if (!m_db.open(gt::paths::libraryFile())) {
+        qWarning("Couldn't open the game library: %s", qPrintable(m_db.errorString()));
+        return false;
+    }
+    reload();
+    if (!m_folders.isEmpty())
+        startScan(false); // pick up files added since last time
+    return true;
+}
+
+void LibraryController::reload()
+{
+    m_folders = m_db.folders();
+    QList<GameListModel::Item> items;
+    const QList<gt::GameRecord> games = m_db.games();
+    items.reserve(games.size());
+    for (const gt::GameRecord &g : games)
+        items.append({g, m_boxArt.cachedPath(g.system, g.databaseName)});
+    m_games.setItems(std::move(items));
+    emit foldersChanged();
+    emit countsChanged();
+}
+
+// --- Folders and scanning --------------------------------------------------------
+
+void LibraryController::addFolder(const QString &pathOrUrl)
+{
+    const QUrl url(pathOrUrl);
+    const QString path = url.isLocalFile() ? url.toLocalFile() : pathOrUrl;
+    if (!QFileInfo(path).isDir()) {
+        emit message(QStringLiteral("Folder not found: %1").arg(path));
+        return;
+    }
+    m_db.addFolder(path);
+    m_folders = m_db.folders();
+    emit foldersChanged();
+    startScan(false);
+}
+
+void LibraryController::removeFolder(qint64 folderId)
+{
+    if (m_scanner.isRunning())
+        m_scanner.cancel();
+    m_db.removeFolder(folderId);
+    reload();
+}
+
+void LibraryController::rescan()
+{
+    startScan(false);
+}
+
+void LibraryController::updateDatabases()
+{
+    startScan(true);
+}
+
+void LibraryController::startScan(bool force)
+{
+    if (m_folders.isEmpty())
+        return;
+    if (m_scanner.isRunning() || m_datDownloader.isBusy()) {
+        m_rescanQueued = true;
+        m_forceQueued = m_forceQueued || force;
+        return;
+    }
+
+    // Make sure the game databases are here first (downloaded once, or again when forced).
+    QStringList names;
+    for (const gt::SystemInfo &s : gt::systems())
+        if (!s.databaseName.isEmpty())
+            names << s.databaseName;
+    m_forceQueued = force;
+    m_scanDone = m_scanTotal = 0;
+    emit scanProgressChanged();
+    setBusyText(force ? QStringLiteral("Updating game databases…") : QStringLiteral("Preparing…"));
+    m_datDownloader.download(names, force);
+}
+
+void LibraryController::setBusyText(const QString &text)
+{
+    if (text == m_busyText)
+        return;
+    m_busyText = text;
+    emit busyChanged();
+}
+
+// --- Games -------------------------------------------------------------------------
+
+void LibraryController::setFavorite(qint64 gameId, bool favorite)
+{
+    m_db.setFavorite(gameId, favorite);
+    m_games.setFavorite(gameId, favorite);
+    emit countsChanged();
+}
+
+void LibraryController::play(qint64 gameId)
+{
+    if (const GameListModel::Item *item = m_games.item(gameId))
+        m_gameController->openRom(item->game.path);
+}
+
+void LibraryController::requestBoxArt(qint64 gameId)
+{
+    const GameListModel::Item *item = m_games.item(gameId);
+    if (!item || !item->boxArt.isEmpty())
+        return;
+    const gt::SystemInfo *system = gt::systemById(item->game.system);
+    if (system)
+        m_boxArt.request(gameId, system->id, system->databaseName, item->game.databaseName);
+}
+
+void LibraryController::onGameStarted(const QString &path)
+{
+    const qint64 id = m_db.gameIdForPath(path);
+    if (id == 0)
+        return;
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    m_db.recordPlay(id, now, 0, true);
+    if (const GameListModel::Item *item = m_games.item(id))
+        m_games.setPlayStats(id, now, item->game.playSeconds, item->game.playCount + 1);
+    emit countsChanged();
+}
+
+void LibraryController::onGameStopped(const QString &path, qint64 seconds)
+{
+    const qint64 id = m_db.gameIdForPath(path);
+    if (id == 0)
+        return;
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    m_db.recordPlay(id, now, seconds, false);
+    if (const GameListModel::Item *item = m_games.item(id))
+        m_games.setPlayStats(id, now, item->game.playSeconds + seconds, item->game.playCount);
+}
+
+void LibraryController::showInFolder(const QString &path) const
+{
+    // Opens Explorer with the file selected.
+    QProcess::startDetached(QStringLiteral("explorer.exe"),
+                            {QStringLiteral("/select,"), QDir::toNativeSeparators(path)});
+}
+
+void LibraryController::openDataFolder() const
+{
+    QDesktopServices::openUrl(QUrl::fromLocalFile(gt::paths::dataRoot()));
+}
+
+QString LibraryController::dataDir() const
+{
+    return QDir::toNativeSeparators(gt::paths::dataRoot());
+}
+
+// --- Properties ----------------------------------------------------------------------
+
+QVariantList LibraryController::systems() const
+{
+    QHash<QString, int> counts;
+    for (const auto &item : m_games.allItems())
+        ++counts[item.game.system];
+
+    QVariantList list;
+    for (const gt::SystemInfo &s : gt::systems())
+        list.append(QVariantMap{
+            {"id", s.id}, {"name", s.name}, {"shortName", s.shortName}, {"maker", s.maker},
+            {"year", s.year}, {"color", s.color}, {"count", counts.value(s.id)}});
+    return list;
+}
+
+QVariantList LibraryController::folders() const
+{
+    QVariantList list;
+    for (const gt::FolderRecord &f : m_folders)
+        list.append(QVariantMap{{"id", f.id}, {"path", QDir::toNativeSeparators(f.path)},
+                                {"available", QFileInfo(f.path).isDir()}});
+    return list;
+}
+
+int LibraryController::favoriteCount() const
+{
+    return int(std::count_if(m_games.allItems().cbegin(), m_games.allItems().cend(),
+                             [](const auto &i) { return i.game.favorite; }));
+}
+
+int LibraryController::recentCount() const
+{
+    return int(std::count_if(m_games.allItems().cbegin(), m_games.allItems().cend(),
+                             [](const auto &i) { return i.game.lastPlayed > 0; }));
+}
+
+QString LibraryController::formatPlaytime(qint64 seconds) const
+{
+    if (seconds < 60)
+        return seconds > 0 ? QStringLiteral("Under a minute") : QStringLiteral("Not played yet");
+    const qint64 hours = seconds / 3600;
+    const qint64 minutes = (seconds % 3600) / 60;
+    return hours > 0 ? QStringLiteral("%1 h %2 min").arg(hours).arg(minutes) : QStringLiteral("%1 min").arg(minutes);
+}
+
+QString LibraryController::formatLastPlayed(qint64 epochSeconds) const
+{
+    if (epochSeconds <= 0)
+        return QStringLiteral("Never");
+    const QDateTime when = QDateTime::fromSecsSinceEpoch(epochSeconds);
+    const qint64 days = when.date().daysTo(QDate::currentDate());
+    if (days == 0)
+        return QStringLiteral("Today, ") + QLocale().toString(when.time(), QLocale::ShortFormat);
+    if (days == 1)
+        return QStringLiteral("Yesterday");
+    if (days < 7)
+        return QStringLiteral("%1 days ago").arg(days);
+    return QLocale().toString(when.date(), QLocale::ShortFormat);
+}

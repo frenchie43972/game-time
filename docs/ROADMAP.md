@@ -22,11 +22,12 @@ Each phase ends with something playable.
 - [x] Sound confirmed by ear
 
 ## Phase 2: Library and interface
-- [ ] Add ROM folders, scan, hash, and match against No-Intro DATs
-- [ ] SQLite library with favorites, recently played, and playtime
-- [ ] Responsive library grid, system sidebar, game details panel
-- [ ] Box art download and cache
-- [ ] Settings screen: paths, video, audio, controls
+- [x] Add ROM folders, scan, hash (CRC32, with and without copier headers), and match against No-Intro DATs (downloaded from libretro-database)
+- [x] SQLite library with favorites, recently played, and playtime (paused time doesn't count)
+- [x] Responsive library grid, system sidebar with counts, search, game details panel (inline when wide, slide-in when narrow)
+- [x] Box art download (libretro-thumbnails) and local cache
+- [x] Settings screen: game folders, scaling, full screen on start, volume, controls reference, data folder
+- [x] Verified with a 1090-game NES folder: 866 identified, box art, favorites, playtime
 
 ## Phase 3: More systems
 - [ ] SNES, Genesis/Sega family, TG16

@@ -30,6 +30,7 @@ bool SdlAudioSink::open(double sampleRate)
         return false;
     }
     SDL_ResumeAudioStreamDevice(m_stream); // streams opened this way start paused
+    m_appliedVolume = -1.0f;               // re-apply volume to the new stream
     return true;
 }
 
@@ -45,6 +46,12 @@ void SdlAudioSink::push(const int16_t *samples, size_t frames)
 {
     if (!m_stream || frames == 0)
         return;
+
+    const float volume = m_volume.load();
+    if (volume != m_appliedVolume) {
+        SDL_SetAudioStreamGain(m_stream, volume);
+        m_appliedVolume = volume;
+    }
 
     SDL_PutAudioStreamData(m_stream, samples, int(frames * kBytesPerFrame));
 

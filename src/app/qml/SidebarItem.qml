@@ -10,6 +10,7 @@ ItemDelegate {
     property string glyph       // shown instead of the color dot when set
     property color dotColor: "transparent"
     property bool selected: false
+    property int count: -1      // shown on the right when >= 0
 
     Layout.fillWidth: true
     implicitHeight: detail !== "" ? 48 : 40
@@ -74,6 +75,13 @@ ItemDelegate {
                 font.pixelSize: 11
                 elide: Text.ElideRight
             }
+        }
+
+        Text {
+            visible: root.count >= 0
+            text: root.count
+            color: Theme.textMuted
+            font.pixelSize: 12
         }
     }
 }

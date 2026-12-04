@@ -23,6 +23,10 @@ qt_add_qml_module(GameTime
         qml/LibraryView.qml
         qml/GamePage.qml
         qml/Toast.qml
+        qml/AppButton.qml
+        qml/GameTile.qml
+        qml/GameDetails.qml
+        qml/SettingsPage.qml
     SOURCES
         AppInfo.h
         AppInfo.cpp
@@ -30,6 +34,10 @@ qt_add_qml_module(GameTime
         CrashHandler.cpp
         GameController.h
         GameController.cpp
+        GameListModel.h
+        GameListModel.cpp
+        LibraryController.h
+        LibraryController.cpp
         ../video/GameView.h
         ../video/GameView.cpp
         ../audio/SdlAudioSink.h
@@ -45,6 +53,7 @@ target_link_libraries(GameTime PRIVATE
     Qt6::Quick
     Qt6::QuickControls2
     gametime_core
+    gametime_library
     SDL3::SDL3-static)
 if(WIN32)
     target_link_libraries(GameTime PRIVATE dbghelp)

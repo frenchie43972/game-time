@@ -4,8 +4,10 @@
 #include "core/CoreRegistry.h"
 #include "core/EmulationSession.h"
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QObject>
+#include <QVariantList>
 #include <QString>
 #include <QTimer>
 #include <QtQml/qqmlregistration.h>
@@ -33,6 +35,9 @@ class GameController : public QObject {
     Q_PROPERTY(int coreCount READ coreCount NOTIFY coresChanged)
     Q_PROPERTY(QString coresSummary READ coresSummary NOTIFY coresChanged)
     Q_PROPERTY(QStringList romNameFilters READ romNameFilters NOTIFY coresChanged)
+    Q_PROPERTY(int volume READ volume WRITE setVolume NOTIFY volumeChanged)
+    Q_PROPERTY(bool fullscreenOnStart READ fullscreenOnStart WRITE setFullscreenOnStart NOTIFY fullscreenOnStartChanged)
+    Q_PROPERTY(QVariantList keyBindings READ keyBindings CONSTANT)
 
 public:
     enum ScaleMode { Integer, Fit, Stretch };
@@ -57,6 +62,7 @@ public:
     Q_INVOKABLE void saveState();
     Q_INVOKABLE void loadState();
     Q_INVOKABLE void releaseAllKeys();
+    Q_INVOKABLE void showToast(const QString &text, int ms = 2500);
 
     // Called by GameView. Returns true if the key was used.
     bool handleKey(QKeyEvent *event, bool pressed);
@@ -77,8 +83,17 @@ public:
     int coreCount() const { return int(m_registry.cores().size()); }
     QString coresSummary() const;
     QStringList romNameFilters() const;
+    int volume() const { return m_volume; }
+    void setVolume(int volume);
+    bool fullscreenOnStart() const { return m_fullscreenOnStart; }
+    void setFullscreenOnStart(bool enabled);
+    QVariantList keyBindings() const;
 
 signals:
+    void gameStarted(const QString &romPath);
+    void gameStopped(const QString &romPath, qint64 playedSeconds);
+    void volumeChanged();
+    void fullscreenOnStartChanged();
     void runningChanged();
     void loadingChanged();
     void pausedChanged();
@@ -90,13 +105,22 @@ signals:
     void fullscreenToggleRequested();
 
 private:
-    void showToast(const QString &text, int ms = 2000);
     void setPaused(bool paused);
     void setFastForward(bool enabled);
     void setRunning(bool running);
     void setLoading(bool loading);
+    void finishPlaySession();
 
     static GameController *s_instance;
+
+    // Playtime of the current session, excluding time spent paused.
+    QString m_romPath;
+    QElapsedTimer m_playClock;
+    qint64 m_playedMs = 0;
+    bool m_sessionActive = false;
+
+    int m_volume = 100;
+    bool m_fullscreenOnStart = false;
 
     gt::CoreRegistry m_registry;
     gt::EmulationSession m_session;

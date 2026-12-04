@@ -6,7 +6,9 @@ ToolBar {
     id: root
 
     property bool compact: false
+    property bool showSearch: true
     signal menuRequested()
+    signal settingsRequested()
 
     implicitHeight: 56
 
@@ -80,6 +82,11 @@ ToolBar {
 
         TextField {
             id: search
+            visible: root.showSearch
+            text: Library.games.search
+            onTextEdited: Library.games.search = text
+            Keys.onEscapePressed: { text = ""; Library.games.search = "" }
+            selectByMouse: true
             Layout.preferredWidth: Math.min(320, root.width * 0.38)
             placeholderText: "Search games"
             placeholderTextColor: Theme.textMuted
@@ -100,7 +107,8 @@ ToolBar {
             Accessible.name: "Settings"
             ToolTip.visible: hovered
             ToolTip.delay: 500
-            ToolTip.text: "Settings (coming in Phase 2)"
+            ToolTip.text: "Settings"
+            onClicked: root.settingsRequested()
         }
     }
 }

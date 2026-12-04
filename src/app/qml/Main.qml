@@ -9,6 +9,49 @@ ApplicationWindow {
     readonly property bool compact: width < Theme.compactBreakpoint
     readonly property bool inGame: GameController.running
     property string currentId: "all"
+    property string page: "library"   // or "settings"
+    property int windowedVisibility: Window.Windowed
+
+    // Dark defaults for stock controls (combo boxes, sliders, dialogs).
+    palette {
+        window: Theme.bg
+        windowText: Theme.text
+        base: Theme.surface
+        alternateBase: Theme.surfaceRaised
+        text: Theme.text
+        button: Theme.surfaceRaised
+        buttonText: Theme.text
+        highlight: Theme.accent
+        highlightedText: Theme.accentText
+        light: Theme.border
+        mid: Theme.border
+        dark: Theme.bg
+        placeholderText: Theme.textMuted
+        toolTipBase: Theme.surfaceRaised
+        toolTipText: Theme.text
+    }
+
+    function select(id) {
+        currentId = id
+        page = "library"
+        if (SystemCatalog.isCollection(id)) {
+            Library.games.systemFilter = ""
+            Library.games.collection = id
+        } else {
+            Library.games.collection = "all"
+            Library.games.systemFilter = id
+        }
+    }
+
+    // Optional full screen while playing; the previous window state comes back afterwards.
+    onInGameChanged: {
+        if (inGame && GameController.fullscreenOnStart && visibility !== Window.FullScreen) {
+            windowedVisibility = visibility
+            visibility = Window.FullScreen
+        } else if (!inGame && GameController.fullscreenOnStart && visibility === Window.FullScreen) {
+            visibility = windowedVisibility
+        }
+    }
 
     width: 1280
     height: 800
@@ -31,7 +74,9 @@ ApplicationWindow {
     header: TopBar {
         visible: !window.inGame
         compact: window.compact
+        showSearch: window.page === "library"
         onMenuRequested: drawer.open()
+        onSettingsRequested: window.page = window.page === "settings" ? "library" : "settings"
     }
 
     footer: Rectangle {
@@ -60,14 +105,22 @@ ApplicationWindow {
             visible: !window.compact
             Layout.preferredWidth: Theme.sidebarWidth
             Layout.fillHeight: true
-            currentId: window.currentId
-            onSelected: id => window.currentId = id
+            currentId: window.page === "library" ? window.currentId : ""
+            onSelected: id => window.select(id)
         }
 
         LibraryView {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            visible: window.page === "library"
             systemId: window.currentId
+        }
+
+        SettingsPage {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: window.page === "settings"
+            onBackRequested: window.page = "library"
         }
     }
 
@@ -102,9 +155,9 @@ ApplicationWindow {
 
         Sidebar {
             anchors.fill: parent
-            currentId: window.currentId
+            currentId: window.page === "library" ? window.currentId : ""
             onSelected: id => {
-                window.currentId = id
+                window.select(id)
                 drawer.close()
             }
         }

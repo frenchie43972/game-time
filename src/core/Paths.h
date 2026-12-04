@@ -12,6 +12,10 @@ QString biosDir();    // BIOS files from your own hardware
 QString savesDir();   // battery saves (SRAM)
 QString statesDir();  // save states + thumbnails
 QString coresDir();   // optional extra location for core DLLs
+QString databaseDir();   // No-Intro DAT files
+QString thumbnailsDir(); // cached box art
+QString libraryFile();   // gametime.db (SQLite)
+QString settingsFile();  // settings.ini
 
 // Creates the directory if needed and returns it.
 QString ensureDir(const QString &dir);

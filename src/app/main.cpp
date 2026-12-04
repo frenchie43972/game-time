@@ -1,5 +1,6 @@
 #include "CrashHandler.h"
 #include "GameController.h"
+#include "LibraryController.h"
 #include "core/LibretroCore.h"
 #include "core/Paths.h"
 
@@ -117,6 +118,13 @@ int main(int argc, char *argv[])
     controller.scanCores(coreDirs);
     if (parser.isSet(coreOption))
         controller.setCoreOverride(parser.value(coreOption));
+
+    LibraryController library(&controller, nullptr);
+    QObject::connect(&library, &LibraryController::message, &controller,
+                     [&controller](const QString &text) { controller.showToast(text, 4000); });
+    library.open();
+    // Quitting mid-game: stop it while the library is still around to record playtime.
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &controller, &GameController::closeGame);
 
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     QQmlApplicationEngine engine;

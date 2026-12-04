@@ -25,3 +25,5 @@ endfunction()
 
 gametime_add_test(tst_libretrocore)
 gametime_add_test(tst_emulationsession)
+gametime_add_test(tst_library)
+target_link_libraries(tst_library PRIVATE gametime_library)

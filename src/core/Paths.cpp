@@ -34,6 +34,10 @@ QString biosDir() { return dataRoot() + QStringLiteral("/bios"); }
 QString savesDir() { return dataRoot() + QStringLiteral("/saves"); }
 QString statesDir() { return dataRoot() + QStringLiteral("/states"); }
 QString coresDir() { return dataRoot() + QStringLiteral("/cores"); }
+QString databaseDir() { return dataRoot() + QStringLiteral("/database"); }
+QString thumbnailsDir() { return dataRoot() + QStringLiteral("/thumbnails"); }
+QString libraryFile() { return dataRoot() + QStringLiteral("/gametime.db"); }
+QString settingsFile() { return dataRoot() + QStringLiteral("/settings.ini"); }
 
 QString ensureDir(const QString &dir)
 {

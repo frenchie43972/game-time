@@ -4,7 +4,10 @@
 #include <QJSEngine>
 #include <QKeyEvent>
 #include <QLoggingCategory>
+#include <QSettings>
 #include <QUrl>
+
+#include "core/Paths.h"
 
 #include <algorithm>
 
@@ -35,6 +38,12 @@ GameController::GameController(QObject *parent)
         {Qt::Key_Shift, RETRO_DEVICE_ID_JOYPAD_SELECT},
     };
 
+    const QSettings settings(gt::paths::settingsFile(), QSettings::IniFormat);
+    m_scaleMode = ScaleMode(std::clamp(settings.value("video/scaleMode", int(Integer)).toInt(), 0, 2));
+    m_fullscreenOnStart = settings.value("video/fullscreenOnStart", false).toBool();
+    m_volume = std::clamp(settings.value("audio/volume", 100).toInt(), 0, 100);
+    m_audio.setVolume(float(m_volume) / 100.0f);
+
     m_toastTimer.setSingleShot(true);
     connect(&m_toastTimer, &QTimer::timeout, this, [this] {
         m_toast.clear();
@@ -44,6 +53,10 @@ GameController::GameController(QObject *parent)
     connect(&m_session, &gt::EmulationSession::started, this, [this] {
         setLoading(false);
         setRunning(true);
+        m_sessionActive = true;
+        m_playedMs = 0;
+        m_playClock.start();
+        emit gameStarted(m_romPath);
         showToast(QStringLiteral("%1  ·  %2").arg(m_title, m_session.coreName()));
     });
     connect(&m_session, &gt::EmulationSession::failed, this, [this](const QString &error) {
@@ -51,7 +64,10 @@ GameController::GameController(QObject *parent)
         setRunning(false);
         showToast(QStringLiteral("Couldn't start game: %1").arg(error), 6000);
     });
-    connect(&m_session, &gt::EmulationSession::stopped, this, [this] { setRunning(false); });
+    connect(&m_session, &gt::EmulationSession::stopped, this, [this] {
+        finishPlaySession();
+        setRunning(false);
+    });
     connect(&m_session, &gt::EmulationSession::message, this, [this](const QString &text) { showToast(text); });
 }
 
@@ -102,6 +118,7 @@ void GameController::openRom(const QString &pathOrUrl)
 
     closeGame();
     m_title = file.completeBaseName();
+    m_romPath = file.absoluteFilePath();
     setPaused(false);
     setFastForward(false);
     setLoading(true);
@@ -113,6 +130,7 @@ void GameController::closeGame()
     if (!m_running && !m_loading)
         return;
     m_session.stop(); // writes the battery save
+    finishPlaySession();
     setLoading(false);
     setRunning(false);
     setPaused(false);
@@ -219,6 +237,7 @@ void GameController::setScaleMode(ScaleMode mode)
     if (mode == m_scaleMode)
         return;
     m_scaleMode = mode;
+    QSettings(gt::paths::settingsFile(), QSettings::IniFormat).setValue("video/scaleMode", int(mode));
     emit scaleModeChanged();
     static const char *const names[] = {"Integer scaling", "Fit to window", "Stretch"};
     showToast(QString::fromLatin1(names[mode]));
@@ -253,7 +272,60 @@ void GameController::setPaused(bool paused)
         return;
     m_paused = paused;
     m_session.setPaused(paused);
+    if (m_sessionActive) { // paused time doesn't count as playtime
+        if (paused) {
+            m_playedMs += m_playClock.elapsed();
+            m_playClock.invalidate();
+        } else {
+            m_playClock.start();
+        }
+    }
     emit pausedChanged();
+}
+
+void GameController::finishPlaySession()
+{
+    if (!m_sessionActive)
+        return;
+    m_sessionActive = false;
+    if (m_playClock.isValid())
+        m_playedMs += m_playClock.elapsed();
+    m_playClock.invalidate();
+    emit gameStopped(m_romPath, m_playedMs / 1000);
+}
+
+void GameController::setVolume(int volume)
+{
+    volume = std::clamp(volume, 0, 100);
+    if (volume == m_volume)
+        return;
+    m_volume = volume;
+    m_audio.setVolume(float(volume) / 100.0f);
+    QSettings(gt::paths::settingsFile(), QSettings::IniFormat).setValue("audio/volume", volume);
+    emit volumeChanged();
+}
+
+void GameController::setFullscreenOnStart(bool enabled)
+{
+    if (enabled == m_fullscreenOnStart)
+        return;
+    m_fullscreenOnStart = enabled;
+    QSettings(gt::paths::settingsFile(), QSettings::IniFormat).setValue("video/fullscreenOnStart", enabled);
+    emit fullscreenOnStartChanged();
+}
+
+QVariantList GameController::keyBindings() const
+{
+    const auto row = [](const char *action, const char *keys) {
+        return QVariantMap{{"action", QString::fromUtf8(action)}, {"keys", QString::fromUtf8(keys)}};
+    };
+    return {
+        row("D-pad", "Arrow keys"), row("A", "X"), row("B", "Z"), row("X", "S"), row("Y", "A"),
+        row("L / R", "Q / W"), row("Start", "Enter"), row("Select", "Shift"),
+        row("Save / load state", "F2 / F4"), row("State slot", "F6 / F7"), row("Fast-forward (hold)", "Tab"),
+        row("Pause", "P"), row("Reset", "Ctrl+R"), row("Scaling mode", "F3"),
+        row("Full screen", "F11 or Alt+Enter"), row("Back to library", "Esc"),
+    };
 }
 
 void GameController::setFastForward(bool enabled)

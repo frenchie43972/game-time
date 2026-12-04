@@ -15,7 +15,11 @@ Personal-use project. ROMs and BIOS files are never stored in this repository.
 
 ## Playing
 
-Put core DLLs (e.g. `mesen_libretro.dll`) in a `cores` folder next to `GameTime.exe` (or the repo's `cores/` folder during development). Then open a game with **Open game file…**, drag a file onto the window, or pass it on the command line:
+Put core DLLs (e.g. `mesen_libretro.dll`) in a `cores` folder next to `GameTime.exe` (or the repo's `cores/` folder during development).
+
+Click **Add ROM folder…** (or go to **Settings → Game folders**) and pick the folder with your games. Game Time scans it, names each game using the No-Intro databases, and downloads box art. Double-click a game, or select it and press **Play** or Enter. Favorites, recently played games and playtime are tracked for you.
+
+You can also open a single game with **Open game file…**, drag a file onto the window, or pass it on the command line:
 
 ```powershell
 .\scripts\dev.ps1 run "D:\Games\NES\My Game.nes"
@@ -42,7 +46,7 @@ Put core DLLs (e.g. `mesen_libretro.dll`) in a `cores` folder next to `GameTime.
 | F11 or Alt+Enter | Full screen |
 | Esc | Back to the library (battery save is written) |
 
-Battery saves and save states live in `%APPDATA%\GameTime\saves` and `\states`.
+Battery saves, save states, box art, the game databases and the library (`gametime.db`) live in `%APPDATA%\GameTime` (Settings → Storage → Open folder).
 
 ## Docs
 - [Architecture](docs/ARCHITECTURE.md)
