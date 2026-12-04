@@ -42,6 +42,14 @@ From any PowerShell window in the repo (the script loads the MSVC environment it
 
 Add `-Preset release` for an optimized build. To check a core DLL: `.\scripts\dev.ps1 run --probe-core path\to\core.dll`.
 
+## Emulator cores
+
+```powershell
+.\scripts\get-cores.ps1
+```
+
+Downloads the cores from the libretro buildbot into `cores/` (gitignored). Add `-Force` to update them.
+
 ## Not needed for playing
 
 Once the app is built and deployed (`windeployqt`), the output folder is self-contained. The tools above are only needed to keep developing.

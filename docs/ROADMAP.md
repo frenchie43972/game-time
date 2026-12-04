@@ -30,10 +30,19 @@ Each phase ends with something playable.
 - [x] Verified with a 1090-game NES folder: 866 identified, box art, favorites, playtime
 
 ## Phase 3: More systems
-- [ ] SNES, Genesis/Sega family, TG16
-- [ ] BIOS manager: shows which BIOS files each system needs and checks their hashes
-- [ ] PS1 (disc formats: cue/bin, chd, m3u)
-- [ ] Neo Geo (ROM set zips + `neogeo.zip`)
+- [x] Cores: Snes9x (SNES), Genesis Plus GX (Genesis, Sega CD, Master System, Game Gear), Beetle PCE Fast (TurboGrafx-16/CD), SwanStation (PS1), FinalBurn Neo (Neo Geo); `scripts/get-cores.ps1`
+- [x] Core picked by system, not file type (`.cue`/`.chd`/`.m3u`/`.bin` are shared)
+- [x] Disc detection: looks inside cue/bin, iso, pbp and m3u to tell PS1, Sega CD and TurboGrafx-CD apart, and reads the disc serial to identify the game (Redump DATs)
+- [x] Cue track files and m3u discs aren't listed twice; Genesis `.bin` carts recognized
+- [x] Neo Geo romset zips identified by set name; `neogeo.zip` BIOS ignored as a game
+- [x] BIOS manager in Settings: required files per system, MD5 check, import that renames known dumps; games won't start without a required BIOS and say why
+- [x] Multi-disc games: disk control interface, F8 swaps to the next disc (play from an `.m3u`)
+- [x] L2 / R2 on E / R for PS1
+- [x] Verified: Genesis (Sonic), TurboGrafx-16 (Bomberman '93), PS1 (Vagrant Story with SCPH-1001 BIOS, disc swap); 723 Genesis games (693 identified), 2232 TG16 (390), 5 PS1 (5)
+- [x] Verified with free test ROMs and homebrew: SNES (240p Test Suite), Master System (Bloktris), Game Gear (Swabby); Sega CD and TurboGrafx-CD 240p discs (cue + iso + wav tracks) detected and filed correctly, and they ask for their BIOS
+- [ ] Not yet verified running: Sega CD and TurboGrafx-CD (need BIOS dumps), Neo Geo (needs `neogeo.zip`)
+- [ ] CHD images: always filed under PS1 (they're compressed, so they can't be inspected yet)
+- [ ] Zipped cartridge ROMs (only Neo Geo zips are read for now)
 
 ## Phase 4: Cheats
 - [ ] In-game cheat menu: enter Game Genie, Game Shark, Action Replay, and raw codes

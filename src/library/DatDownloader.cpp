@@ -15,7 +15,7 @@ Q_DECLARE_LOGGING_CATEGORY(lcLibrary)
 namespace gt {
 
 namespace {
-const char kBaseUrl[] = "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/no-intro/";
+const char kBaseUrl[] = "https://raw.githubusercontent.com/libretro/libretro-database/master/";
 }
 
 DatDownloader::DatDownloader(QString datDir, QObject *parent)
@@ -25,15 +25,17 @@ DatDownloader::DatDownloader(QString datDir, QObject *parent)
     m_network.setTransferTimeout(60000);
 }
 
-void DatDownloader::download(const QStringList &databaseNames, bool force)
+void DatDownloader::download(const QStringList &datPaths, bool force)
 {
     QDir().mkpath(m_datDir);
     m_downloaded = m_failed = 0;
 
     QStringList needed;
-    for (const QString &name : databaseNames)
+    for (const QString &path : datPaths) {
+        const QString name = path.section(u'/', -1);
         if (!name.isEmpty() && (force || !QFile::exists(m_datDir + u'/' + LibraryScanner::datFileName(name))))
-            needed << name;
+            needed << path;
+    }
 
     m_remaining = int(needed.size());
     if (needed.isEmpty()) {
@@ -41,9 +43,10 @@ void DatDownloader::download(const QStringList &databaseNames, bool force)
         return;
     }
 
-    for (const QString &name : needed) {
-        const QString fileName = LibraryScanner::datFileName(name);
-        const QUrl url(QString::fromLatin1(kBaseUrl) + QString::fromLatin1(QUrl::toPercentEncoding(fileName)));
+    for (const QString &path : needed) {
+        const QString fileName = LibraryScanner::datFileName(path.section(u'/', -1));
+        const QString remote = LibraryScanner::datFileName(path);
+        const QUrl url(QString::fromLatin1(kBaseUrl) + QString::fromLatin1(QUrl::toPercentEncoding(remote, "/")));
         QNetworkReply *reply = m_network.get(QNetworkRequest(url));
         connect(reply, &QNetworkReply::finished, this, [this, reply, fileName] {
             reply->deleteLater();

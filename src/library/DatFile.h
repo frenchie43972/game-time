@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHash>
+#include <QList>
 #include <QIODevice>
 #include <QString>
 
@@ -11,18 +12,32 @@ struct DatEntry {
     QString region;
 };
 
-// A clrmamepro-format DAT file (as published by No-Intro / libretro-database),
-// indexed by ROM CRC32.
+// A clrmamepro-format DAT file (No-Intro, Redump, or arcade, as published by
+// libretro-database), indexed by ROM CRC32, disc serial, ROM file name and game name.
 class DatFile {
 public:
     bool load(const QString &path);
     bool parse(QIODevice &device);
 
     const DatEntry *find(quint32 crc) const;
-    qsizetype size() const { return m_byCrc.size(); }
+    // Disc serial, in any punctuation: "SLUS-00594", "SLUS_005.94", "slus00594".
+    const DatEntry *findBySerial(const QString &serial) const;
+    // ROM file name without extension, e.g. an arcade romset: "mslug" (from "mslug.neo").
+    const DatEntry *findByRomName(const QString &baseName) const;
+    // Exact game name, case-insensitive: "Crash Bandicoot (USA)".
+    const DatEntry *findByName(const QString &name) const;
+    qsizetype size() const { return m_entries.size(); }
+
+    static QString normalizeSerial(const QString &serial);
 
 private:
-    QHash<quint32, DatEntry> m_byCrc;
+    const DatEntry *at(const QHash<QString, qsizetype> &index, const QString &key) const;
+
+    QList<DatEntry> m_entries;
+    QHash<quint32, qsizetype> m_byCrc;
+    QHash<QString, qsizetype> m_bySerial;
+    QHash<QString, qsizetype> m_byRomName;
+    QHash<QString, qsizetype> m_byName;
 };
 
 // CRC-32 (zlib polynomial), incremental.

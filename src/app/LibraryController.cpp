@@ -2,6 +2,7 @@
 
 #include "GameController.h"
 #include "core/Paths.h"
+#include "library/Bios.h"
 #include "library/Systems.h"
 
 #include <QDateTime>
@@ -144,7 +145,7 @@ void LibraryController::startScan(bool force)
     QStringList names;
     for (const gt::SystemInfo &s : gt::systems())
         if (!s.databaseName.isEmpty())
-            names << s.databaseName;
+            names << s.datPath();
     m_forceQueued = force;
     m_scanDone = m_scanTotal = 0;
     emit scanProgressChanged();
@@ -172,7 +173,7 @@ void LibraryController::setFavorite(qint64 gameId, bool favorite)
 void LibraryController::play(qint64 gameId)
 {
     if (const GameListModel::Item *item = m_games.item(gameId))
-        m_gameController->openRom(item->game.path);
+        m_gameController->openRom(item->game.path, item->game.system);
 }
 
 void LibraryController::requestBoxArt(qint64 gameId)
@@ -218,6 +219,50 @@ void LibraryController::showInFolder(const QString &path) const
 void LibraryController::openDataFolder() const
 {
     QDesktopServices::openUrl(QUrl::fromLocalFile(gt::paths::dataRoot()));
+}
+
+void LibraryController::openBiosFolder() const
+{
+    QDesktopServices::openUrl(QUrl::fromLocalFile(gt::paths::ensureDir(gt::paths::biosDir())));
+}
+
+void LibraryController::importBios(const QVariantList &urls)
+{
+    QStringList files;
+    for (const QVariant &v : urls) {
+        const QUrl url = v.toUrl();
+        files << (url.isLocalFile() ? url.toLocalFile() : v.toString());
+    }
+    QStringList skipped;
+    const QStringList saved = gt::importBios(files, gt::paths::biosDir(), &skipped);
+    if (!saved.isEmpty())
+        emit message(QStringLiteral("Added BIOS: %1").arg(saved.join(u", ")));
+    if (!skipped.isEmpty())
+        emit message(QStringLiteral("Not a BIOS Game Time knows: %1").arg(skipped.join(u", ")));
+    emit biosChanged();
+}
+
+QVariantList LibraryController::bios() const
+{
+    QVariantList list;
+    const QString dir = gt::paths::biosDir();
+    for (const gt::BiosRequirement &req : gt::biosRequirements()) {
+        const gt::BiosStatus st = gt::checkBios(req, dir);
+        const gt::SystemInfo *system = gt::systemById(req.systemId);
+        QStringList accepted;
+        for (const gt::BiosFile &f : req.files)
+            accepted << QStringLiteral("%1 (%2)").arg(f.fileName, f.label);
+        list.append(QVariantMap{
+            {"system", system ? system->name : req.systemId},
+            {"color", system ? system->color : QString()},
+            {"description", req.description},
+            {"state", st.state == gt::BiosState::Ready ? "ready"
+                      : st.state == gt::BiosState::Unverified ? "unverified" : "missing"},
+            {"file", st.foundFile},
+            {"accepted", accepted.join(u", ")},
+        });
+    }
+    return list;
 }
 
 QString LibraryController::dataDir() const

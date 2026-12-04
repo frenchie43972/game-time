@@ -21,19 +21,25 @@ libretro is a small C interface (`libretro.h`, about 30 functions) that many emu
 
 This also leaves room for writing our own emulator later: a homemade NES core would implement the same interface and plug in next to the others.
 
-## Planned cores
+## Cores
 
 | System | Core | Notes |
 |---|---|---|
 | NES / Famicom | Mesen | Very accurate. Supports Game Genie codes. |
-| SNES / Super Famicom | Snes9x (bsnes as an accuracy option) | Supports Game Genie and Pro Action Replay codes. |
+| SNES / Super Famicom | Snes9x (bsnes later as an accuracy option) | Supports Game Genie and Pro Action Replay codes. |
 | Sega Genesis / Mega Drive (+ Master System, Game Gear, Sega CD) | Genesis Plus GX | One core covers four Sega systems. PicoDrive can be added for 32X. |
-| TurboGrafx-16 / PC Engine (+ CD) | Beetle PCE | CD games need the `syscard3.pce` BIOS. |
-| PlayStation | SwanStation or Beetle PSX | Needs a PS1 BIOS (e.g. `scph5501.bin`). Has a software renderer, with optional OpenGL. |
-| Neo Geo | FinalBurn Neo or Geolith | Needs `neogeo.zip` BIOS. Uses MAME-style ROM set zips. |
+| TurboGrafx-16 / PC Engine (+ CD) | Beetle PCE Fast | CD games need the `syscard3.pce` BIOS. |
+| PlayStation | SwanStation | Needs a PS1 BIOS (e.g. `scph5501.bin`). Uses its software renderer for now. |
+| Neo Geo | FinalBurn Neo | Needs the `neogeo.zip` BIOS (kept in `bios/fbneo/`). Uses MAME-style ROM set zips. |
 | Nintendo 64 | Mupen64Plus-Next | Requires an OpenGL renderer (see "Video" below). This is the hardest system to support, so it comes last. |
 
-Core DLLs live in `cores/` and are not committed to git.
+Core DLLs live in `cores/` and are not committed to git; `scripts/get-cores.ps1` downloads them.
+
+Each system names its core (`src/library/Systems.cpp`), so a game always opens in its system's core even when file types overlap (`.cue` is PS1, Sega CD or TurboGrafx-CD). How games are recognized depends on the media:
+
+- **Cartridges:** CRC32 of the file (and of the data after a copier header) against No-Intro DATs.
+- **Discs:** `DiscProbe` reads the image (cue/bin, iso, pbp, m3u) to find the system and the serial (`SYSTEM.CNF` on PS1, the header on Sega CD), matched against Redump DATs.
+- **Arcade:** the zip's romset name against the Neo Geo DAT.
 
 ## Components
 

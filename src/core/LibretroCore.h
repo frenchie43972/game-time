@@ -71,6 +71,12 @@ public:
     QByteArray serialize();
     bool unserialize(const QByteArray &state);
 
+    // Multi-disc games (disk control interface). discCount() is 0 when the core
+    // doesn't offer it. switchDisc() opens the tray, swaps, and closes it.
+    int discCount();
+    int currentDisc();
+    bool switchDisc(int index);
+
     void *memoryData(unsigned id);
     size_t memorySize(unsigned id);
 
@@ -146,6 +152,7 @@ private:
     QByteArray m_gameData;
     QMap<QByteArray, QByteArray> m_variables;
     bool m_variablesDirty = false;
+    retro_disk_control_ext_callback m_disk{};
 };
 
 } // namespace gt

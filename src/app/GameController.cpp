@@ -8,6 +8,9 @@
 #include <QUrl>
 
 #include "core/Paths.h"
+#include "library/Bios.h"
+#include "library/DiscProbe.h"
+#include "library/Systems.h"
 
 #include <algorithm>
 
@@ -33,6 +36,8 @@ GameController::GameController(QObject *parent)
         {Qt::Key_A, RETRO_DEVICE_ID_JOYPAD_Y},
         {Qt::Key_Q, RETRO_DEVICE_ID_JOYPAD_L},
         {Qt::Key_W, RETRO_DEVICE_ID_JOYPAD_R},
+        {Qt::Key_E, RETRO_DEVICE_ID_JOYPAD_L2},
+        {Qt::Key_R, RETRO_DEVICE_ID_JOYPAD_R2},
         {Qt::Key_Return, RETRO_DEVICE_ID_JOYPAD_START},
         {Qt::Key_Enter, RETRO_DEVICE_ID_JOYPAD_START},
         {Qt::Key_Shift, RETRO_DEVICE_ID_JOYPAD_SELECT},
@@ -91,7 +96,25 @@ void GameController::scanCores(const QStringList &dirs)
 
 // --- Game lifecycle ----------------------------------------------------------
 
-void GameController::openRom(const QString &pathOrUrl)
+// Which system a file is for when it's opened directly (not from the library).
+static const gt::SystemInfo *detectSystem(const QFileInfo &file)
+{
+    const QString ext = file.suffix().toLower();
+    if (const gt::SystemInfo *s = gt::systemForExtension(ext))
+        return s;
+    if (ext == u"zip")
+        return gt::systemById(QStringLiteral("neogeo"));
+    if (ext == u"chd")
+        return gt::systemById(QStringLiteral("psx"));
+    const gt::DiscInfo disc = gt::probeDisc(file.absoluteFilePath());
+    if (!disc.system.isEmpty())
+        return gt::systemById(disc.system);
+    if (ext == u"bin" && file.size() <= 16ll * 1024 * 1024)
+        return gt::systemById(QStringLiteral("genesis"));
+    return nullptr;
+}
+
+void GameController::openRom(const QString &pathOrUrl, const QString &systemId)
 {
     const QUrl url(pathOrUrl);
     const QString path = url.isLocalFile() ? url.toLocalFile() : pathOrUrl;
@@ -101,19 +124,31 @@ void GameController::openRom(const QString &pathOrUrl)
         return;
     }
 
+    const gt::SystemInfo *system = systemId.isEmpty() ? detectSystem(file) : gt::systemById(systemId);
     QString corePath = m_coreOverride;
     if (corePath.isEmpty()) {
-        const QString ext = file.suffix().toLower();
-        if (ext == u"zip" || ext == u"7z") {
-            showToast(QStringLiteral("Zipped games aren't supported yet. Extract the file and open it again."), 5000);
-            return;
-        }
-        const gt::CoreEntry *core = m_registry.findForExtension(ext);
+        const gt::CoreEntry *core = system ? m_registry.findByName(system->core) : nullptr;
+        if (!core && !system)
+            core = m_registry.findForExtension(file.suffix().toLower());
         if (!core) {
-            showToast(QStringLiteral("No installed core can play .%1 files").arg(ext), 5000);
+            showToast(system ? QStringLiteral("No core installed for %1. Put %2_libretro.dll in the cores folder.")
+                                   .arg(system->name, system->core)
+                             : QStringLiteral("Game Time doesn't know how to play .%1 files").arg(file.suffix()),
+                      6000);
             return;
         }
         corePath = core->path;
+
+        // Systems that can't start without a BIOS: say so instead of failing obscurely.
+        if (const gt::BiosRequirement *bios = gt::biosRequirementFor(system ? system->id : QString())) {
+            const gt::BiosStatus status = gt::checkBios(*bios, gt::paths::biosDir());
+            if (status.state == gt::BiosState::Missing && bios->requiredForAll) {
+                showToast(QStringLiteral("%1 games need the %2. Add it in Settings → BIOS files.")
+                              .arg(system->name, bios->description),
+                          7000);
+                return;
+            }
+        }
     }
 
     closeGame();
@@ -196,6 +231,7 @@ bool GameController::handleKey(QKeyEvent *event, bool pressed)
         case Qt::Key_Escape: closeGame(); return true;
         case Qt::Key_F2: saveState(); return true;
         case Qt::Key_F4: loadState(); return true;
+        case Qt::Key_F8: if (m_running) m_session.nextDisc(); return true;
         case Qt::Key_F6: setSlot((m_slot + gt::EmulationSession::kStateSlots - 1) % gt::EmulationSession::kStateSlots); return true;
         case Qt::Key_F7: setSlot((m_slot + 1) % gt::EmulationSession::kStateSlots); return true;
         case Qt::Key_F3: setScaleMode(ScaleMode((m_scaleMode + 1) % 3)); return true;
@@ -321,8 +357,8 @@ QVariantList GameController::keyBindings() const
     };
     return {
         row("D-pad", "Arrow keys"), row("A", "X"), row("B", "Z"), row("X", "S"), row("Y", "A"),
-        row("L / R", "Q / W"), row("Start", "Enter"), row("Select", "Shift"),
-        row("Save / load state", "F2 / F4"), row("State slot", "F6 / F7"), row("Fast-forward (hold)", "Tab"),
+        row("L / R", "Q / W"), row("L2 / R2", "E / R"), row("Start", "Enter"), row("Select", "Shift"),
+        row("Save / load state", "F2 / F4"), row("State slot", "F6 / F7"), row("Fast-forward (hold)", "Tab"), row("Next disc", "F8"),
         row("Pause", "P"), row("Reset", "Ctrl+R"), row("Scaling mode", "F3"),
         row("Full screen", "F11 or Alt+Enter"), row("Back to library", "Esc"),
     };

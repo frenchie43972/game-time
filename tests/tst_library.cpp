@@ -1,5 +1,7 @@
+#include "library/Bios.h"
 #include "library/BoxArtCache.h"
 #include "library/DatFile.h"
+#include "library/DiscProbe.h"
 #include "library/GameNames.h"
 #include "library/LibraryDb.h"
 #include "library/LibraryScanner.h"
@@ -36,6 +38,62 @@ void writeFile(const QString &path, const QByteArray &data)
     QFile f(path);
     QVERIFY(f.open(QIODevice::WriteOnly));
     f.write(data);
+}
+
+// A disc image with 2048-byte user data per sector, stored raw (2352, MODE2)
+// or cooked (2048). Sectors are filled from `sectors` (index -> user data).
+QByteArray discImage(const QMap<int, QByteArray> &sectors, bool raw, int count = 24)
+{
+    QByteArray image;
+    for (int i = 0; i < count; ++i) {
+        QByteArray user = sectors.value(i).leftJustified(2048, '\0', true);
+        if (raw) {
+            QByteArray sector(QByteArray("\x00\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF\x00", 12));
+            sector += QByteArray("\x00\x02\x00\x02", 4); // header: mode 2
+            sector += QByteArray(8, '\0');               // subheader
+            sector += user;
+            sector += QByteArray(2352 - sector.size(), '\0');
+            image += sector;
+        } else {
+            image += user;
+        }
+    }
+    return image;
+}
+
+void putLe32(QByteArray &b, int pos, quint32 v)
+{
+    for (int i = 0; i < 4; ++i)
+        b[pos + i] = char((v >> (8 * i)) & 0xFF);
+}
+
+// A minimal PS1 disc: ISO 9660 volume "PLAYSTATION" whose root holds SYSTEM.CNF.
+QByteArray psxImage(const QByteArray &bootLine)
+{
+    QByteArray pvd(2048, '\0');
+    pvd[0] = 1;
+    pvd.replace(1, 5, "CD001");
+    pvd.replace(8, 11, "PLAYSTATION");
+    pvd[156] = 34;
+    putLe32(pvd, 156 + 2, 20);   // root directory at sector 20
+    putLe32(pvd, 156 + 10, 2048);
+
+    const QByteArray cnf = "BOOT = cdrom:\\" + bootLine + "\r\nTCB = 4\r\n";
+    QByteArray dir(2048, '\0');
+    const QByteArray name = "SYSTEM.CNF;1";
+    dir[0] = char(33 + name.size() + 1);
+    putLe32(dir, 2, 21);
+    putLe32(dir, 10, quint32(cnf.size()));
+    dir[32] = char(name.size());
+    dir.replace(33, name.size(), name);
+    return discImage({{16, pvd}, {20, dir}, {21, cnf}}, true);
+}
+
+QByteArray segaCdImage(const QByteArray &serialField)
+{
+    QByteArray header = QByteArray("SEGADISCSYSTEM  ").leftJustified(0x180, ' ');
+    header += serialField;
+    return discImage({{0, header}}, false);
 }
 
 } // namespace
@@ -97,8 +155,16 @@ private slots:
         QCOMPARE(gt::systemForExtension("NES")->id, QStringLiteral("nes"));
         QCOMPARE(gt::systemForExtension("sfc")->id, QStringLiteral("snes"));
         QCOMPARE(gt::systemForExtension("pce")->id, QStringLiteral("tg16"));
-        QVERIFY(gt::systemForExtension("zip") == nullptr);
-        QVERIFY(gt::systemForExtension("bin") == nullptr); // ambiguous until Phase 3
+        QCOMPARE(gt::systemForExtension("gg")->id, QStringLiteral("gamegear"));
+        QCOMPARE(gt::systemForExtension("pbp")->id, QStringLiteral("psx"));
+        for (const char *ext : {"zip", "bin", "cue", "chd", "iso", "m3u"}) {
+            QVERIFY2(gt::systemForExtension(ext) == nullptr, ext); // sorted by content
+            QVERIFY(gt::allGameExtensions().contains(QString::fromLatin1(ext)));
+        }
+        for (const gt::SystemInfo &s : gt::systems())
+            QVERIFY2(!s.core.isEmpty() && !s.databaseName.isEmpty(), qPrintable(s.id));
+        QCOMPARE(gt::systemById("psx")->datPath(), QStringLiteral("metadat/redump/Sony - PlayStation"));
+        QCOMPARE(gt::systemById("neogeo")->datPath(), QStringLiteral("dat/SNK - Neo Geo"));
     }
 
     // --- CRC and DATs ---
@@ -149,6 +215,106 @@ private slots:
         QCOMPARE(dat.find(0x0000ABCD)->name, QStringLiteral("Metroid (Europe)"));
         QCOMPARE(dat.find(0x0000ABCD)->region, QString());
         QVERIFY(dat.find(0x12345678) == nullptr);
+    }
+
+    void datSerialAndRomNameLookup()
+    {
+        QByteArray text =
+            "game (\n\tname \"Crash Bandicoot (USA)\"\n\tregion \"USA\"\n\tserial \"SCUS-94900\"\n"
+            "\trom ( name \"Crash Bandicoot (USA).bin\" size 1 crc 11111111 serial \"SCUS-94900\" )\n)\n"
+            "game (\n\tname \"Metal Slug - Super Vehicle-001\"\n\tdescription \"x\"\n"
+            "\trom ( name \"mslug.neo\" size 1 crc 22222222 )\n)\n";
+        QBuffer buffer(&text);
+        QVERIFY(buffer.open(QIODevice::ReadOnly));
+        gt::DatFile dat;
+        QVERIFY(dat.parse(buffer));
+        QCOMPARE(dat.size(), 2);
+        QVERIFY(dat.findBySerial("SCUS_949.00"));
+        QVERIFY(dat.findByRomName("mslug"));
+        QVERIFY(dat.findByName("Crash Bandicoot (USA)"));
+        QCOMPARE(dat.findBySerial("SCUS_949.00")->name, QStringLiteral("Crash Bandicoot (USA)"));
+        QCOMPARE(dat.findBySerial("scus94900")->name, QStringLiteral("Crash Bandicoot (USA)"));
+        QVERIFY(dat.findBySerial("SLUS-00001") == nullptr);
+        QVERIFY(dat.findBySerial("") == nullptr);
+        QCOMPARE(dat.findByRomName("MSLUG")->name, QStringLiteral("Metal Slug - Super Vehicle-001"));
+        QCOMPARE(dat.findByName("crash bandicoot (usa)")->region, QStringLiteral("USA"));
+    }
+
+    // --- Discs ---
+
+    void probePlayStationCue()
+    {
+        QTemporaryDir dir;
+        writeFile(dir.filePath("Crash.bin"), psxImage("SCUS_949.00;1"));
+        writeFile(dir.filePath("Crash.cue"), "FILE \"Crash.bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n");
+        const gt::DiscInfo info = gt::probeDisc(dir.filePath("Crash.cue"));
+        QCOMPARE(info.system, QStringLiteral("psx"));
+        QCOMPARE(info.serial, QStringLiteral("SCUS-94900"));
+        QCOMPARE(gt::referencedFiles(dir.filePath("Crash.cue")),
+                 QStringList{QDir::cleanPath(dir.filePath("Crash.bin"))});
+
+        // The same image opened directly as a .bin, and through an m3u playlist.
+        QCOMPARE(gt::probeDisc(dir.filePath("Crash.bin")).serial, QStringLiteral("SCUS-94900"));
+        writeFile(dir.filePath("Crash.m3u"), "# discs\nCrash.cue\n");
+        QCOMPARE(gt::probeDisc(dir.filePath("Crash.m3u")).system, QStringLiteral("psx"));
+    }
+
+    void probeSegaCdIso()
+    {
+        QTemporaryDir dir;
+        writeFile(dir.filePath("game.iso"), segaCdImage("GM T-93175 -00"));
+        const gt::DiscInfo info = gt::probeDisc(dir.filePath("game.iso"));
+        QCOMPARE(info.system, QStringLiteral("segacd"));
+        QCOMPARE(info.serial, QStringLiteral("T-93175"));
+    }
+
+    void probePcEngineCdByAudioFirstTrack()
+    {
+        QTemporaryDir dir;
+        writeFile(dir.filePath("t1.bin"), QByteArray(2352 * 4, '\0'));
+        writeFile(dir.filePath("t2.bin"), discImage({}, true));
+        writeFile(dir.filePath("game.cue"),
+                  "FILE \"t1.bin\" BINARY\n  TRACK 01 AUDIO\n    INDEX 01 00:00:00\n"
+                  "FILE \"t2.bin\" BINARY\n  TRACK 02 MODE1/2352\n    INDEX 01 00:00:00\n");
+        QCOMPARE(gt::probeDisc(dir.filePath("game.cue")).system, QStringLiteral("tgcd"));
+        QCOMPARE(gt::referencedFiles(dir.filePath("game.cue")).size(), 2);
+    }
+
+    void probeUnknownImage()
+    {
+        QTemporaryDir dir;
+        writeFile(dir.filePath("junk.iso"), QByteArray(4096 * 10, 'x'));
+        QVERIFY(gt::probeDisc(dir.filePath("junk.iso")).system.isEmpty());
+        QVERIFY(gt::probeDisc(dir.filePath("missing.cue")).system.isEmpty());
+    }
+
+    // --- BIOS ---
+
+    void biosImportAndCheck()
+    {
+        QTemporaryDir dir;
+        const QString bios = dir.filePath("bios");
+        const gt::BiosRequirement *psx = gt::biosRequirementFor("psx");
+        QVERIFY(psx);
+        QCOMPARE(gt::checkBios(*psx, bios).state, gt::BiosState::Missing);
+
+        // Recognized by name (contents don't match a known dump), unknown file skipped.
+        writeFile(dir.filePath("in/SCPH5501.BIN"), "not really a bios");
+        writeFile(dir.filePath("in/notes.txt"), "hello");
+        QStringList skipped;
+        const QStringList saved = gt::importBios({dir.filePath("in/SCPH5501.BIN"), dir.filePath("in/notes.txt")},
+                                                 bios, &skipped);
+        QCOMPARE(saved, QStringList{"scph5501.bin"});
+        QCOMPARE(skipped, QStringList{"notes.txt"});
+        const gt::BiosStatus st = gt::checkBios(*psx, bios);
+        QCOMPARE(st.state, gt::BiosState::Unverified);
+        QCOMPARE(st.foundFile, QStringLiteral("scph5501.bin"));
+
+        // Neo Geo accepts any neogeo.zip and keeps it where FinalBurn Neo looks.
+        writeFile(dir.filePath("in/neogeo.zip"), "PK");
+        QCOMPARE(gt::importBios({dir.filePath("in/neogeo.zip")}, bios), QStringList{"fbneo/neogeo.zip"});
+        QCOMPARE(gt::checkBios(*gt::biosRequirementFor("neogeo"), bios).state, gt::BiosState::Ready);
+        QCOMPARE(gt::md5OfFile(dir.filePath("in/notes.txt")), QStringLiteral("5d41402abc4b2a76b9719d911017c592"));
     }
 
     // --- Database ---
@@ -248,6 +414,58 @@ private slots:
         result = finished.takeFirst().at(0).value<gt::LibraryScanner::Result>();
         QCOMPARE(result.removed, 1);
         QCOMPARE(db.games().size(), 2);
+    }
+
+    void scannerSortsSharedFileTypes()
+    {
+        QTemporaryDir dir;
+        const QString roms = dir.filePath("roms");
+        const QString dats = dir.filePath("dats");
+
+        // PS1 cue + bin (the bin must not be listed separately), Sega CD iso,
+        // Neo Geo zips, a Genesis .bin cart, and files that aren't games.
+        writeFile(roms + "/ps1/Crash.bin", psxImage("SCUS_949.00;1"));
+        writeFile(roms + "/ps1/Crash.cue", "FILE \"Crash.bin\" BINARY\n  TRACK 01 MODE2/2352\n");
+        writeFile(roms + "/segacd/Ninjas.iso", segaCdImage("GM T-93175 -00"));
+        writeFile(roms + "/neogeo/mslug.zip", "PK");
+        writeFile(roms + "/neogeo/neogeo.zip", "PK");     // the BIOS, not a game
+        writeFile(roms + "/neogeo/notagame.zip", "PK");
+        writeFile(roms + "/genesis/Sonic.bin", QByteArray(512 * 1024, 'S'));
+        writeFile(roms + "/other/junk.iso", QByteArray(40000, 'x'));
+
+        const auto dbName = [](const char *id) {
+            return gt::LibraryScanner::datFileName(gt::systemById(id)->databaseName);
+        };
+        writeFile(dats + "/" + dbName("psx"),
+                  "game (\n\tname \"Crash Bandicoot (USA)\"\n\tregion \"USA\"\n\tserial \"SCUS-94900\"\n"
+                  "\trom ( name \"Crash Bandicoot (USA).bin\" crc 11111111 )\n)\n");
+        writeFile(dats + "/" + dbName("segacd"),
+                  "game (\n\tname \"3 Ninjas Kick Back (USA)\"\n\tregion \"USA\"\n\tserial \"T-93175\"\n"
+                  "\trom ( name \"x.bin\" crc 22222222 )\n)\n");
+        writeFile(dats + "/" + dbName("neogeo"),
+                  "game (\n\tname \"Metal Slug - Super Vehicle-001\"\n\trom ( name \"mslug.neo\" crc 33333333 )\n)\n");
+
+        const QString dbFile = dir.filePath("lib.db");
+        gt::LibraryDb db(QStringLiteral("test-shared"));
+        QVERIFY(db.open(dbFile));
+        db.addFolder(roms);
+        gt::LibraryScanner scanner(dbFile, dats);
+        QSignalSpy finished(&scanner, &gt::LibraryScanner::finished);
+        scanner.start(db.folders());
+        QVERIFY(finished.wait(10000));
+        const auto result = finished.takeFirst().at(0).value<gt::LibraryScanner::Result>();
+
+        QHash<QString, gt::GameRecord> bySystem;
+        for (const auto &g : db.games())
+            bySystem.insert(g.system, g);
+        QCOMPARE(result.added, 4);
+        QCOMPARE(result.identified, 3);
+        QCOMPARE(bySystem.size(), 4);
+        QCOMPARE(bySystem["psx"].title, QStringLiteral("Crash Bandicoot"));
+        QVERIFY(bySystem["psx"].path.endsWith("Crash.cue"));
+        QCOMPARE(bySystem["segacd"].databaseName, QStringLiteral("3 Ninjas Kick Back (USA)"));
+        QCOMPARE(bySystem["neogeo"].title, QStringLiteral("Metal Slug - Super Vehicle-001"));
+        QCOMPARE(bySystem["genesis"].title, QStringLiteral("Sonic"));
     }
 
     void scannerKeepsGamesOfMissingFolder()

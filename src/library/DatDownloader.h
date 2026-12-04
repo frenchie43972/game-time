@@ -6,16 +6,17 @@
 
 namespace gt {
 
-// Downloads No-Intro DAT files from libretro-database on GitHub into a folder.
+// Downloads DAT files (No-Intro, Redump, arcade) from libretro-database on GitHub into a folder.
 class DatDownloader : public QObject {
     Q_OBJECT
 
 public:
     explicit DatDownloader(QString datDir, QObject *parent = nullptr);
 
-    // Downloads the DAT for each database name (skipping ones already present
-    // unless force is true), then emits finished(). Failures are tolerated.
-    void download(const QStringList &databaseNames, bool force);
+    // Downloads each DAT, given by its path in libretro-database without ".dat"
+    // ("metadat/redump/Sony - PlayStation"), skipping ones already present unless
+    // force is true, then emits finished(). Saved as "<last part>.dat". Failures are tolerated.
+    void download(const QStringList &datPaths, bool force);
     bool isBusy() const { return m_remaining > 0; }
 
 signals:

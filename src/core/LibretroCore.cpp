@@ -87,6 +87,7 @@ void LibretroCore::unload()
     m_gameData.clear();
     m_variables.clear();
     m_variablesDirty = false;
+    m_disk = {};
 }
 
 bool LibretroCore::initialize(CoreFrontend *frontend, const QString &systemDir, const QString &saveDir)
@@ -178,6 +179,30 @@ bool LibretroCore::unserialize(const QByteArray &state)
         return false;
     makeActive();
     return m_api.unserialize(state.constData(), size_t(state.size()));
+}
+
+int LibretroCore::discCount()
+{
+    makeActive();
+    return m_gameLoaded && m_disk.get_num_images ? int(m_disk.get_num_images()) : 0;
+}
+
+int LibretroCore::currentDisc()
+{
+    makeActive();
+    return m_gameLoaded && m_disk.get_image_index ? int(m_disk.get_image_index()) : 0;
+}
+
+bool LibretroCore::switchDisc(int index)
+{
+    if (index < 0 || index >= discCount() || !m_disk.set_eject_state || !m_disk.set_image_index)
+        return false;
+    makeActive();
+    if (!m_disk.set_eject_state(true))
+        return false;
+    const bool ok = m_disk.set_image_index(unsigned(index));
+    m_disk.set_eject_state(false);
+    return ok;
 }
 
 void *LibretroCore::memoryData(unsigned id)
@@ -295,6 +320,30 @@ bool LibretroCore::environment(unsigned cmd, void *data)
     case RETRO_ENVIRONMENT_GET_FASTFORWARDING:
         if (data)
             *static_cast<bool *>(data) = m_frontend && m_frontend->fastForwarding();
+        return true;
+
+    case RETRO_ENVIRONMENT_GET_DISK_CONTROL_INTERFACE_VERSION:
+        *static_cast<unsigned *>(data) = 1;
+        return true;
+
+    case RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE: {
+        const auto *cb = static_cast<const retro_disk_control_callback *>(data);
+        m_disk = {};
+        if (!cb) // cores clear the interface with NULL (e.g. cartridge games)
+            return true;
+        m_disk.set_eject_state = cb->set_eject_state;
+        m_disk.get_eject_state = cb->get_eject_state;
+        m_disk.get_image_index = cb->get_image_index;
+        m_disk.set_image_index = cb->set_image_index;
+        m_disk.get_num_images = cb->get_num_images;
+        m_disk.replace_image_index = cb->replace_image_index;
+        m_disk.add_image_index = cb->add_image_index;
+        return true;
+    }
+
+    case RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE:
+        m_disk = data ? *static_cast<const retro_disk_control_ext_callback *>(data)
+                      : retro_disk_control_ext_callback{};
         return true;
 
     // Informational calls we accept without acting on yet.

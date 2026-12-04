@@ -1,11 +1,15 @@
 # Game library: systems, ROM identification, SQLite storage, box art.
 add_library(gametime_library STATIC
+    Bios.h
+    Bios.cpp
     BoxArtCache.h
     BoxArtCache.cpp
     DatDownloader.h
     DatDownloader.cpp
     DatFile.h
     DatFile.cpp
+    DiscProbe.h
+    DiscProbe.cpp
     GameNames.h
     GameNames.cpp
     LibraryDb.h

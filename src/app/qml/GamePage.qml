@@ -102,8 +102,8 @@ Rectangle {
             color: Theme.textMuted
             font.pixelSize: 12
             lineHeight: 1.3
-            text: "Arrows  D-pad  ·  Z / X  B / A  ·  A / S  Y / X  ·  Q / W  L / R  ·  Enter  Start  ·  Shift  Select\n"
-                  + "F2 / F4  save / load state  ·  F6 / F7  slot  ·  Tab  fast-forward  ·  P  pause  ·  "
+            text: "Arrows  D-pad  ·  Z / X  B / A  ·  A / S  Y / X  ·  Q / W  L / R  ·  E / R  L2 / R2  ·  Enter  Start  ·  Shift  Select\n"
+                  + "F2 / F4  save / load state  ·  F6 / F7  slot  ·  Tab  fast-forward  ·  F8  next disc  ·  P  pause  ·  "
                   + "F3  scaling  ·  F11  full screen  ·  Esc  library"
         }
 

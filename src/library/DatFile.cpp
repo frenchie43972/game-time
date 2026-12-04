@@ -19,40 +19,82 @@ bool DatFile::parse(QIODevice &device)
 {
     static const QRegularExpression quoted(QStringLiteral("^(\\w+)\\s+\"(.*)\"$"));
     static const QRegularExpression crcRe(QStringLiteral("\\bcrc\\s+([0-9A-Fa-f]{8})\\b"));
+    static const QRegularExpression nameRe(QStringLiteral("\\bname\\s+\"([^\"]*)\""));
+    static const QRegularExpression serialRe(QStringLiteral("\\bserial\\s+\"([^\"]*)\""));
 
+    m_entries.clear();
     m_byCrc.clear();
+    m_bySerial.clear();
+    m_byRomName.clear();
+    m_byName.clear();
+
     bool inGame = false;
     DatEntry current;
+    QStringList serials;
+    QStringList romNames;
+    QList<quint32> crcs;
+
+    const auto finish = [&] {
+        if (current.name.isEmpty())
+            return;
+        const qsizetype index = m_entries.size();
+        m_entries.append(current);
+        m_byName.insert(current.name.toLower(), index);
+        for (const quint32 crc : std::as_const(crcs))
+            m_byCrc.insert(crc, index); // first game listing a CRC wins (see insert order below)
+        for (const QString &serial : std::as_const(serials))
+            if (!m_bySerial.contains(serial))
+                m_bySerial.insert(serial, index);
+        for (const QString &rom : std::as_const(romNames))
+            if (!m_byRomName.contains(rom))
+                m_byRomName.insert(rom, index);
+    };
 
     while (!device.atEnd()) {
         const QString line = QString::fromUtf8(device.readLine()).trimmed();
         if (line.startsWith(QLatin1String("game ("))) {
             inGame = true;
             current = {};
+            serials.clear();
+            romNames.clear();
+            crcs.clear();
             continue;
         }
         if (!inGame)
             continue;
         if (line == u')') {
             inGame = false;
+            finish();
             continue;
         }
         if (line.startsWith(QLatin1String("rom ("))) {
-            const auto m = crcRe.match(line);
-            if (m.hasMatch() && !current.name.isEmpty()) {
+            if (const auto m = crcRe.match(line); m.hasMatch()) {
                 const quint32 crc = m.captured(1).toUInt(nullptr, 16);
                 if (!m_byCrc.contains(crc))
-                    m_byCrc.insert(crc, current);
+                    crcs << crc;
             }
+            if (const auto m = nameRe.match(line); m.hasMatch()) {
+                QString rom = m.captured(1);
+                const qsizetype dot = rom.lastIndexOf(u'.');
+                if (dot > 0)
+                    rom.truncate(dot);
+                romNames << rom.toLower();
+            }
+            if (const auto m = serialRe.match(line); m.hasMatch())
+                serials << normalizeSerial(m.captured(1));
             continue;
         }
         const auto m = quoted.match(line);
         if (!m.hasMatch())
             continue;
-        if (m.captured(1) == u"name" && current.name.isEmpty())
+        const QString key = m.captured(1);
+        if (key == u"name" && current.name.isEmpty())
             current.name = m.captured(2);
-        else if (m.captured(1) == u"region")
+        else if (key == u"region")
             current.region = m.captured(2);
+        else if (key == u"serial")
+            for (const QString &part : m.captured(2).split(u',', Qt::SkipEmptyParts))
+                serials << normalizeSerial(part);
     }
     return true;
 }
@@ -60,7 +102,38 @@ bool DatFile::parse(QIODevice &device)
 const DatEntry *DatFile::find(quint32 crc) const
 {
     const auto it = m_byCrc.constFind(crc);
-    return it == m_byCrc.cend() ? nullptr : &it.value();
+    return it == m_byCrc.cend() ? nullptr : &m_entries[*it];
+}
+
+const DatEntry *DatFile::at(const QHash<QString, qsizetype> &index, const QString &key) const
+{
+    const auto it = index.constFind(key);
+    return it == index.cend() ? nullptr : &m_entries[*it];
+}
+
+const DatEntry *DatFile::findBySerial(const QString &serial) const
+{
+    const QString key = normalizeSerial(serial);
+    return key.isEmpty() ? nullptr : at(m_bySerial, key);
+}
+
+const DatEntry *DatFile::findByRomName(const QString &baseName) const
+{
+    return at(m_byRomName, baseName.toLower());
+}
+
+const DatEntry *DatFile::findByName(const QString &name) const
+{
+    return at(m_byName, name.toLower());
+}
+
+QString DatFile::normalizeSerial(const QString &serial)
+{
+    QString out;
+    for (const QChar c : serial)
+        if (c.isLetterOrNumber())
+            out += c.toUpper();
+    return out;
 }
 
 // --- CRC-32 ------------------------------------------------------------------

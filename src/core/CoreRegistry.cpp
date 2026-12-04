@@ -1,5 +1,7 @@
 #include "core/CoreRegistry.h"
 
+#include <QFileInfo>
+
 #include "core/Paths.h"
 
 #include <QCoreApplication>
@@ -43,6 +45,15 @@ const CoreEntry *CoreRegistry::findForExtension(const QString &extension) const
     const QString ext = extension.toLower();
     for (const CoreEntry &entry : m_cores)
         if (entry.info.extensions.contains(ext))
+            return &entry;
+    return nullptr;
+}
+
+const CoreEntry *CoreRegistry::findByName(const QString &name) const
+{
+    const QString wanted = name + QStringLiteral("_libretro");
+    for (const CoreEntry &entry : m_cores)
+        if (QFileInfo(entry.path).completeBaseName().compare(wanted, Qt::CaseInsensitive) == 0)
             return &entry;
     return nullptr;
 }

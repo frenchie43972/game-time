@@ -86,6 +86,21 @@ void EmulationSession::reset()
     });
 }
 
+void EmulationSession::nextDisc()
+{
+    post([this] {
+        const int count = m_core->discCount();
+        if (count <= 1) {
+            emit message(count == 0 ? QStringLiteral("This game can't change discs")
+                                    : QStringLiteral("This game has only one disc. Open its .m3u playlist to play multi-disc games."));
+            return;
+        }
+        const int next = (m_core->currentDisc() + 1) % count;
+        emit message(m_core->switchDisc(next) ? QStringLiteral("Disc %1 of %2").arg(next + 1).arg(count)
+                                              : QStringLiteral("Couldn't change discs"));
+    });
+}
+
 void EmulationSession::saveState(int slot)
 {
     post([this, slot] {

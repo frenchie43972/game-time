@@ -32,6 +32,7 @@ class LibraryController : public QObject {
     Q_PROPERTY(int scanDone READ scanDone NOTIFY scanProgressChanged)
     Q_PROPERTY(int scanTotal READ scanTotal NOTIFY scanProgressChanged)
     Q_PROPERTY(QString dataDir READ dataDir CONSTANT)
+    Q_PROPERTY(QVariantList bios READ bios NOTIFY biosChanged)
 
 public:
     LibraryController(GameController *gameController, QObject *parent);
@@ -50,6 +51,9 @@ public:
     Q_INVOKABLE void requestBoxArt(qint64 gameId);
     Q_INVOKABLE void showInFolder(const QString &path) const;
     Q_INVOKABLE void openDataFolder() const;
+    Q_INVOKABLE void openBiosFolder() const;
+    Q_INVOKABLE void importBios(const QVariantList &urls);
+    Q_INVOKABLE void refreshBios() { emit biosChanged(); }
     Q_INVOKABLE QString formatPlaytime(qint64 seconds) const;
     Q_INVOKABLE QString formatLastPlayed(qint64 epochSeconds) const;
 
@@ -64,6 +68,7 @@ public:
     int scanDone() const { return m_scanDone; }
     int scanTotal() const { return m_scanTotal; }
     QString dataDir() const;
+    QVariantList bios() const;
 
 signals:
     void countsChanged();
@@ -71,6 +76,7 @@ signals:
     void busyChanged();
     void scanProgressChanged();
     void message(const QString &text);
+    void biosChanged();
 
 private:
     void reload();

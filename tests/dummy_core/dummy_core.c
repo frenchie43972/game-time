@@ -127,6 +127,9 @@ bool retro_load_game(const struct retro_game_info *game)
     if (!env_cb(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &format))
         return false;
     env_cb(RETRO_ENVIRONMENT_SET_VARIABLES, vars);
+    /* Real cores (Genesis Plus GX) clear the disk interface with NULL for cartridges. */
+    env_cb(RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE, NULL);
+    env_cb(RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE, NULL);
     return true;
 }
 

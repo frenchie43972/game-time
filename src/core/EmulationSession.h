@@ -48,6 +48,7 @@ public:
     void reset();
     void saveState(int slot);
     void loadState(int slot);
+    void nextDisc(); // multi-disc games: swap to the next disc
 
     InputState &input() { return m_input; }
 

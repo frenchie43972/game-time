@@ -55,7 +55,8 @@ public:
     void scanCores(const QStringList &dirs);
     void setCoreOverride(const QString &corePath) { m_coreOverride = corePath; }
 
-    Q_INVOKABLE void openRom(const QString &pathOrUrl);
+    // systemId picks the core; when empty it's worked out from the file.
+    Q_INVOKABLE void openRom(const QString &pathOrUrl, const QString &systemId = QString());
     Q_INVOKABLE void closeGame();
     Q_INVOKABLE void togglePause();
     Q_INVOKABLE void reset();

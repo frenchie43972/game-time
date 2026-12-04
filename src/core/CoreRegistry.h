@@ -22,6 +22,8 @@ public:
     const QList<CoreEntry> &cores() const { return m_cores; }
     // First core that lists this extension ("nes"), or nullptr.
     const CoreEntry *findForExtension(const QString &extension) const;
+    // Core by DLL base name without the "_libretro" suffix ("snes9x"), or nullptr.
+    const CoreEntry *findByName(const QString &name) const;
     // Every extension any core supports, sorted.
     QStringList allExtensions() const;
 

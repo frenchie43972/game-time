@@ -17,6 +17,14 @@ Item {
         onAccepted: Library.addFolder(selectedFolder.toString())
     }
 
+    FileDialog {
+        id: biosDialog
+        title: "Choose BIOS files"
+        fileMode: FileDialog.OpenFiles
+        nameFilters: ["BIOS files (*.bin *.pce *.zip *.rom)", "All files (*)"]
+        onAccepted: Library.importBios(selectedFiles)
+    }
+
     component Section: ColumnLayout {
         property alias title: heading.text
         property alias description: desc.text
@@ -101,7 +109,7 @@ Item {
             Section {
                 title: "Game folders"
                 description: "Game Time looks through these folders (and their subfolders) for games. "
-                             + "Games are named using the No-Intro databases, which are downloaded once."
+                             + "Games are named using the No-Intro and Redump databases, which are downloaded once."
 
                 Repeater {
                     model: Library.folders
@@ -151,6 +159,72 @@ Item {
                         enabled: Library.folders.length > 0 && !Library.busy
                         onClicked: Library.updateDatabases()
                     }
+                }
+            }
+
+            Section {
+                title: "BIOS files"
+                description: "Some systems need a BIOS dumped from your own console. Add the files here: "
+                             + "Game Time checks them and gives them the names the emulators expect."
+
+                Repeater {
+                    model: Library.bios
+                    delegate: RowLayout {
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        Rectangle {
+                            Layout.alignment: Qt.AlignTop
+                            Layout.topMargin: 5
+                            width: 10; height: 10; radius: 5
+                            color: modelData.color
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 2
+                            Text {
+                                text: modelData.system + "  ·  " + modelData.description
+                                color: Theme.text
+                                font.pixelSize: 14
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: modelData.state === "missing" ? "Accepted files: " + modelData.accepted
+                                      : modelData.state === "unverified"
+                                        ? modelData.file + " is present but isn't a known good dump. It may still work."
+                                        : modelData.file
+                                color: Theme.textMuted
+                                font.pixelSize: 12
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                        Rectangle {
+                            Layout.alignment: Qt.AlignTop
+                            implicitWidth: stateText.implicitWidth + 16
+                            implicitHeight: 24
+                            radius: 12
+                            color: modelData.state === "ready" ? "#1f3d2b"
+                                   : modelData.state === "unverified" ? "#3d351f" : Theme.surfaceRaised
+                            Text {
+                                id: stateText
+                                anchors.centerIn: parent
+                                text: modelData.state === "ready" ? "✓ Ready"
+                                      : modelData.state === "unverified" ? "Unverified" : "Missing"
+                                color: modelData.state === "ready" ? "#6fdc8c"
+                                       : modelData.state === "unverified" ? "#f2c94c" : Theme.textMuted
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                            }
+                        }
+                    }
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    AppButton { primary: true; text: "Add BIOS files…"; onClicked: biosDialog.open() }
+                    AppButton { text: "Open BIOS folder"; onClicked: Library.openBiosFolder() }
+                    AppButton { text: "Check again"; onClicked: Library.refreshBios() }
                 }
             }
 

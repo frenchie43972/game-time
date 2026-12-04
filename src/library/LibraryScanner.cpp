@@ -1,6 +1,7 @@
 #include "library/LibraryScanner.h"
 
 #include "library/DatFile.h"
+#include "library/DiscProbe.h"
 #include "library/GameNames.h"
 #include "library/Systems.h"
 
@@ -63,14 +64,14 @@ void LibraryScanner::run(QList<FolderRecord> folders, bool force)
             return;
         }
 
-        // 1. Find every game file in every folder.
+        // 1. Find every candidate file in every folder.
         struct Found {
             qint64 folderId;
             QFileInfo file;
-            const SystemInfo *system;
         };
         QList<Found> found;
-        QSet<QString> seen; // lower-cased paths
+        QSet<QString> listed;     // lower-cased paths already in `found`
+        QSet<QString> referenced; // track files of cue sheets, discs of m3u playlists
         const QStringList patterns = [] {
             QStringList p;
             for (const QString &ext : allGameExtensions())
@@ -82,14 +83,20 @@ void LibraryScanner::run(QList<FolderRecord> folders, bool force)
             QDirIterator it(folder.path, patterns, QDir::Files, QDirIterator::Subdirectories);
             while (it.hasNext() && !m_cancel) {
                 const QFileInfo fi(it.next());
-                const SystemInfo *system = systemForExtension(fi.suffix());
                 const QString key = LibraryDb::normalizePath(fi.absoluteFilePath()).toLower();
-                if (system && !seen.contains(key)) {
-                    seen.insert(key);
-                    found.append({folder.id, fi, system});
-                }
+                if (listed.contains(key))
+                    continue;
+                listed.insert(key);
+                found.append({folder.id, fi});
+                const QString ext = fi.suffix().toLower();
+                if (ext == u"cue" || ext == u"m3u")
+                    for (const QString &ref : referencedFiles(fi.absoluteFilePath()))
+                        referenced.insert(LibraryDb::normalizePath(ref).toLower());
             }
         }
+        found.removeIf([&](const Found &f) {
+            return referenced.contains(LibraryDb::normalizePath(f.file.absoluteFilePath()).toLower());
+        });
         emit progress(0, int(found.size()));
 
         // 2. Identify new or changed files.
@@ -109,6 +116,35 @@ void LibraryScanner::run(QList<FolderRecord> folders, bool force)
             return slot.get();
         };
 
+        // Decides which system a file belongs to. Shared file types are sorted by
+        // looking inside. Returns nullptr for files that aren't games we can play.
+        auto classify = [&](const QFileInfo &fi, QString &serial) -> const SystemInfo * {
+            const QString ext = fi.suffix().toLower();
+            if (const SystemInfo *s = systemForExtension(ext)) {
+                if (s->media == MediaKind::Disc)
+                    serial = probeDisc(fi.absoluteFilePath()).serial; // pbp
+                return s;
+            }
+            if (ext == u"zip") {
+                const QString base = fi.completeBaseName();
+                const SystemInfo *neogeo = systemById(QStringLiteral("neogeo"));
+                const DatFile *dat = datFor(neogeo);
+                if (base.compare(u"neogeo", Qt::CaseInsensitive) != 0 && dat && dat->findByRomName(base))
+                    return neogeo;
+                return nullptr; // zipped cartridge games aren't supported yet
+            }
+            if (ext == u"chd")
+                return systemById(QStringLiteral("psx")); // compressed: can't look inside, PS1 is most likely
+            const DiscInfo disc = probeDisc(fi.absoluteFilePath());
+            if (!disc.system.isEmpty()) {
+                serial = disc.serial;
+                return systemById(disc.system);
+            }
+            if (ext == u"bin" && fi.size() <= 16ll * 1024 * 1024)
+                return systemById(QStringLiteral("genesis")); // Genesis carts are often .bin
+            return nullptr;
+        };
+
         // Folders that are currently unreachable (unplugged drive, offline share)
         // are left alone so their games aren't forgotten.
         QHash<qint64, QHash<QString, FileStamp>> stamps;
@@ -119,6 +155,7 @@ void LibraryScanner::run(QList<FolderRecord> folders, bool force)
                 qCWarning(lcLibrary, "Folder not available, skipping: %s", qPrintable(folder.path));
         }
 
+        QSet<QString> seen; // lower-cased paths of games still present
         const qint64 now = QDateTime::currentSecsSinceEpoch();
         db.beginTransaction();
         int done = 0;
@@ -132,25 +169,45 @@ void LibraryScanner::run(QList<FolderRecord> folders, bool force)
             const auto previous = stamps[f.folderId].constFind(path.toLower());
             const bool known = previous != stamps[f.folderId].cend();
 
-            if (force || !known || previous->size != size || previous->mtime != mtime) {
+            if (known && !force && previous->size == size && previous->mtime == mtime) {
+                seen.insert(path.toLower());
+            } else if (QString serial; const SystemInfo *system = classify(f.file, serial)) {
+                seen.insert(path.toLower());
                 GameRecord game;
                 game.path = path;
                 game.folderId = f.folderId;
-                game.system = f.system->id;
+                game.system = system->id;
                 game.size = size;
                 game.mtime = mtime;
                 game.added = now;
 
-                RomHash hash;
+                const DatFile *dat = datFor(system);
                 const DatEntry *entry = nullptr;
-                const bool hashable = !f.system->databaseName.isEmpty() && size <= 128ll * 1024 * 1024;
-                if (hashable && hashRom(path, hash)) {
-                    if (const DatFile *dat = datFor(f.system)) {
-                        entry = dat->find(hash.full);
-                        if (!entry && hash.hasHeader)
-                            entry = dat->find(hash.headerless);
+                switch (system->media) {
+                case MediaKind::Cartridge: {
+                    RomHash hash;
+                    if (size <= 128ll * 1024 * 1024 && hashRom(path, hash)) {
+                        if (dat) {
+                            entry = dat->find(hash.full);
+                            if (!entry && hash.hasHeader)
+                                entry = dat->find(hash.headerless);
+                        }
+                        game.crc = QStringLiteral("%1").arg(hash.full, 8, 16, QLatin1Char('0')).toUpper();
                     }
-                    game.crc = QStringLiteral("%1").arg(hash.full, 8, 16, QLatin1Char('0')).toUpper();
+                    break;
+                }
+                case MediaKind::Disc:
+                    if (dat) {
+                        if (!serial.isEmpty())
+                            entry = dat->findBySerial(serial);
+                        if (!entry) // Redump-named files: "Game (USA).cue"
+                            entry = dat->findByName(f.file.completeBaseName());
+                    }
+                    break;
+                case MediaKind::Arcade:
+                    if (dat)
+                        entry = dat->findByRomName(f.file.completeBaseName());
+                    break;
                 }
 
                 if (entry) {
