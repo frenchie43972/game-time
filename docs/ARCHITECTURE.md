@@ -133,7 +133,7 @@ src/
   audio/      # (planned) SDL3 audio output, rate control
   input/      # (planned) keyboard/gamepad mapping, hotkeys
   library/    # (planned) scanner, hashing, DAT matching, SQLite
-  cheats/     # (planned) cheat database, memory search
+  cheats/     # cheat lists, .cht import, per-game storage, memory search
 tests/        # Qt Test unit tests + a dummy libretro core
 scripts/      # dev.ps1: build / test / run helper
 third_party/  # libretro.h (MIT), small vendored libraries

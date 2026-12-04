@@ -103,7 +103,7 @@ Rectangle {
             font.pixelSize: 12
             lineHeight: 1.3
             text: "Arrows  D-pad  ·  Z / X  B / A  ·  A / S  Y / X  ·  Q / W  L / R  ·  E / R  L2 / R2  ·  Enter  Start  ·  Shift  Select\n"
-                  + "F2 / F4  save / load state  ·  F6 / F7  slot  ·  Tab  fast-forward  ·  F8  next disc  ·  P  pause  ·  "
+                  + "F2 / F4  save / load state  ·  F6 / F7  slot  ·  Tab  fast-forward  ·  F8  next disc  ·  F9  cheats  ·  P  pause  ·  "
                   + "F3  scaling  ·  F11  full screen  ·  Esc  library"
         }
 
@@ -111,6 +111,17 @@ Rectangle {
             running: true
             PauseAnimation { duration: 6000 }
             NumberAnimation { to: 0; duration: 800 }
+        }
+    }
+
+    // Cheat menu (F9)
+    CheatsPanel {
+        id: cheatsPanel
+        anchors.fill: parent
+        onClosed: view.forceActiveFocus()
+        Connections {
+            target: GameController
+            function onCheatsRequested() { cheatsPanel.open() }
         }
     }
 }

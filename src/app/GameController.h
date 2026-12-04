@@ -59,6 +59,7 @@ public:
     Q_INVOKABLE void openRom(const QString &pathOrUrl, const QString &systemId = QString());
     Q_INVOKABLE void closeGame();
     Q_INVOKABLE void togglePause();
+    Q_INVOKABLE void setPaused(bool paused);
     Q_INVOKABLE void reset();
     Q_INVOKABLE void saveState();
     Q_INVOKABLE void loadState();
@@ -104,9 +105,9 @@ signals:
     void toastChanged();
     void coresChanged();
     void fullscreenToggleRequested();
+    void cheatsRequested(); // F9: open the cheat menu
 
 private:
-    void setPaused(bool paused);
     void setFastForward(bool enabled);
     void setRunning(bool running);
     void setLoading(bool loading);

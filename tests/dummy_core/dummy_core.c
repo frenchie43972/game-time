@@ -7,10 +7,15 @@
  * State: the 8-byte frame counter.
  * SRAM:  16 bytes; byte 0 holds the low byte of the frame counter.
  * Options: declares "dummy_speed" with values "normal|fast".
+ * System RAM: 64 bytes; byte 0 holds the low byte of the frame counter, byte 1
+ *        starts at 3 ("lives") and is otherwise left alone.
+ * Cheats: retro_cheat_set calls are logged as "index:enabled:code;" and can be
+ *        read with dummy_cheat_log(); retro_cheat_reset clears the log.
  */
 #include <libretro.h>
 
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 static retro_environment_t env_cb;
@@ -27,6 +32,8 @@ static int callbacks_before_init;
 
 static uint64_t frame_count;
 static uint8_t sram[16];
+static uint8_t system_ram[64];
+static char cheat_log[1024];
 static uint32_t pixels[4 * 2];
 static int16_t silence[800 * 2];
 
@@ -42,6 +49,9 @@ void retro_init(void)
     init_called = 1;
     frame_count = 0;
     memset(sram, 0, sizeof(sram));
+    memset(system_ram, 0, sizeof(system_ram));
+    system_ram[1] = 3;
+    cheat_log[0] = 0;
 }
 
 void retro_deinit(void)
@@ -91,6 +101,7 @@ void retro_run(void)
     video_cb(pixels, 4, 2, 4 * sizeof(uint32_t));
     audio_batch_cb(silence, 800);
     sram[0] = (uint8_t)frame_count;
+    system_ram[0] = (uint8_t)frame_count;
 }
 #endif
 
@@ -112,8 +123,19 @@ bool retro_unserialize(const void *data, size_t size)
     return true;
 }
 
-void retro_cheat_reset(void) {}
-void retro_cheat_set(unsigned index, bool enabled, const char *code) { (void)index; (void)enabled; (void)code; }
+void retro_cheat_reset(void) { cheat_log[0] = 0; }
+
+void retro_cheat_set(unsigned index, bool enabled, const char *code)
+{
+    char entry[256];
+    snprintf(entry, sizeof(entry), "%u:%d:%s;", index, enabled ? 1 : 0, code ? code : "");
+    size_t used = strlen(cheat_log);
+    size_t len = strlen(entry);
+    if (used + len < sizeof(cheat_log))
+        memcpy(cheat_log + used, entry, len + 1);
+}
+
+RETRO_API const char *dummy_cheat_log(void) { return cheat_log; }
 
 bool retro_load_game(const struct retro_game_info *game)
 {
@@ -142,5 +164,12 @@ bool retro_load_game_special(unsigned type, const struct retro_game_info *info, 
 void retro_unload_game(void) {}
 unsigned retro_get_region(void) { return RETRO_REGION_NTSC; }
 
-void *retro_get_memory_data(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ? sram : NULL; }
-size_t retro_get_memory_size(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ? sizeof(sram) : 0; }
+void *retro_get_memory_data(unsigned id)
+{
+    return id == RETRO_MEMORY_SAVE_RAM ? (void *)sram : id == RETRO_MEMORY_SYSTEM_RAM ? (void *)system_ram : NULL;
+}
+
+size_t retro_get_memory_size(unsigned id)
+{
+    return id == RETRO_MEMORY_SAVE_RAM ? sizeof(sram) : id == RETRO_MEMORY_SYSTEM_RAM ? sizeof(system_ram) : 0;
+}

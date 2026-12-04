@@ -80,6 +80,10 @@ public:
     void *memoryData(unsigned id);
     size_t memorySize(unsigned id);
 
+    // Cheat codes, decoded by the core (Game Genie, Action Replay, ...).
+    void cheatReset();
+    void cheatSet(unsigned index, bool enabled, const QByteArray &code);
+
     bool isLoaded() const { return m_lib.isLoaded(); }
     bool isGameLoaded() const { return m_gameLoaded; }
     QString path() const { return m_lib.fileName(); }

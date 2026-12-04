@@ -204,7 +204,8 @@ private slots:
         QVERIFY(startGame(core, fe));
         QCOMPARE(core.memorySize(RETRO_MEMORY_SAVE_RAM), size_t(16));
         QVERIFY(core.memoryData(RETRO_MEMORY_SAVE_RAM) != nullptr);
-        QCOMPARE(core.memorySize(RETRO_MEMORY_SYSTEM_RAM), size_t(0));
+        QCOMPARE(core.memorySize(RETRO_MEMORY_SYSTEM_RAM), size_t(64));
+        QCOMPARE(core.memorySize(RETRO_MEMORY_VIDEO_RAM), size_t(0));
     }
 
     void coreOptionsGetDefaults()

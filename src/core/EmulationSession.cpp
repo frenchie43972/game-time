@@ -43,6 +43,7 @@ void EmulationSession::start(const QString &corePath, const QString &romPath, Au
     m_fastForward = false;
     m_input.clear();
     m_audio = audio;
+    m_frameHook = nullptr;
     m_coreName.clear();
     m_gameName = QFileInfo(romPath).completeBaseName();
     {
@@ -139,6 +140,16 @@ void EmulationSession::loadState(int slot)
             m_audio->clear();
         emit message(QStringLiteral("Loaded state %1").arg(slot));
     });
+}
+
+void EmulationSession::runOnCore(std::function<void(LibretroCore &)> fn)
+{
+    post([this, fn = std::move(fn)] { fn(*m_core); });
+}
+
+void EmulationSession::setFrameHook(std::function<void(LibretroCore &)> hook)
+{
+    post([this, hook = std::move(hook)] { m_frameHook = hook; });
 }
 
 bool EmulationSession::takeFrame(QImage &out, quint64 &serial)
@@ -247,8 +258,11 @@ void EmulationSession::threadMain(QString corePath, QString romPath)
         }
 
         const int runs = m_fastForward ? kFastForwardSpeed : 1;
-        for (int i = 0; i < runs; ++i)
+        for (int i = 0; i < runs; ++i) {
+            if (m_frameHook)
+                m_frameHook(*m_core);
             m_core->run();
+        }
 
         if (++framesSinceSramCheck >= sramCheckFrames) {
             framesSinceSramCheck = 0;

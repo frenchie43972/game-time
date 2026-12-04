@@ -50,6 +50,12 @@ public:
     void loadState(int slot);
     void nextDisc(); // multi-disc games: swap to the next disc
 
+    // Runs fn on the emulation thread with the loaded core; dropped if no game is running.
+    void runOnCore(std::function<void(LibretroCore &)> fn);
+    // Called on the emulation thread before each frame (cheats that write RAM).
+    // Cleared when a game starts.
+    void setFrameHook(std::function<void(LibretroCore &)> hook);
+
     InputState &input() { return m_input; }
 
     // Copies the latest frame into `out` if it's newer than `serial`.
@@ -111,6 +117,7 @@ private:
     AudioSink *m_audio = nullptr;
     QByteArray m_lastSram;
     InputState m_input;
+    std::function<void(LibretroCore &)> m_frameHook;
 
     // Set before started() is emitted; read-only afterwards.
     QString m_coreName;
