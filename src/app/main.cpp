@@ -1,5 +1,7 @@
 #include "CrashHandler.h"
 #include "GameController.h"
+#include "GameSettingsController.h"
+#include "InputController.h"
 #include "LibraryController.h"
 #include "core/LibretroCore.h"
 #include "core/Paths.h"
@@ -118,6 +120,8 @@ int main(int argc, char *argv[])
     controller.scanCores(coreDirs);
     if (parser.isSet(coreOption))
         controller.setCoreOverride(parser.value(coreOption));
+    GameSettingsController gameSettings(&controller, nullptr); // filters, rewind, per-game overrides
+    InputController input(&controller, nullptr);               // keyboard + gamepads, remapping
 
     LibraryController library(&controller, nullptr);
     QObject::connect(&library, &LibraryController::message, &controller,

@@ -2,7 +2,6 @@
 
 #include <QFileInfo>
 #include <QJSEngine>
-#include <QKeyEvent>
 #include <QLoggingCategory>
 #include <QSettings>
 #include <QUrl>
@@ -14,8 +13,6 @@
 
 #include <algorithm>
 
-Q_LOGGING_CATEGORY(lcInput, "gametime.input", QtWarningMsg) // enable: QT_LOGGING_RULES=gametime.input=true
-
 GameController *GameController::s_instance = nullptr;
 
 GameController::GameController(QObject *parent)
@@ -23,25 +20,6 @@ GameController::GameController(QObject *parent)
 {
     Q_ASSERT(!s_instance);
     s_instance = this;
-
-    // Default keyboard layout for controller port 1.
-    m_keyMap = {
-        {Qt::Key_Up, RETRO_DEVICE_ID_JOYPAD_UP},
-        {Qt::Key_Down, RETRO_DEVICE_ID_JOYPAD_DOWN},
-        {Qt::Key_Left, RETRO_DEVICE_ID_JOYPAD_LEFT},
-        {Qt::Key_Right, RETRO_DEVICE_ID_JOYPAD_RIGHT},
-        {Qt::Key_X, RETRO_DEVICE_ID_JOYPAD_A},
-        {Qt::Key_Z, RETRO_DEVICE_ID_JOYPAD_B},
-        {Qt::Key_S, RETRO_DEVICE_ID_JOYPAD_X},
-        {Qt::Key_A, RETRO_DEVICE_ID_JOYPAD_Y},
-        {Qt::Key_Q, RETRO_DEVICE_ID_JOYPAD_L},
-        {Qt::Key_W, RETRO_DEVICE_ID_JOYPAD_R},
-        {Qt::Key_E, RETRO_DEVICE_ID_JOYPAD_L2},
-        {Qt::Key_R, RETRO_DEVICE_ID_JOYPAD_R2},
-        {Qt::Key_Return, RETRO_DEVICE_ID_JOYPAD_START},
-        {Qt::Key_Enter, RETRO_DEVICE_ID_JOYPAD_START},
-        {Qt::Key_Shift, RETRO_DEVICE_ID_JOYPAD_SELECT},
-    };
 
     const QSettings settings(gt::paths::settingsFile(), QSettings::IniFormat);
     m_scaleMode = ScaleMode(std::clamp(settings.value("video/scaleMode", int(Integer)).toInt(), 0, 2));
@@ -157,6 +135,7 @@ void GameController::openRom(const QString &pathOrUrl, const QString &systemId)
     setPaused(false);
     setFastForward(false);
     setLoading(true);
+    emit gameStarting(m_romPath);
     m_session.start(corePath, file.absoluteFilePath(), &m_audio);
 }
 
@@ -202,59 +181,6 @@ void GameController::releaseAllKeys()
 {
     m_session.input().clear();
     setFastForward(false);
-}
-
-// --- Keyboard ----------------------------------------------------------------
-
-bool GameController::handleKey(QKeyEvent *event, bool pressed)
-{
-    if (!m_running)
-        return false;
-
-    const int key = event->key();
-    const bool repeat = event->isAutoRepeat();
-    const auto mods = event->modifiers();
-    qCDebug(lcInput, "key 0x%x %s%s mods=0x%x", key, pressed ? "down" : "up", repeat ? " (repeat)" : "",
-            unsigned(mods));
-
-    // Hotkeys act on the initial key press only.
-    if (pressed && !repeat) {
-        if ((key == Qt::Key_Return || key == Qt::Key_Enter) && (mods & Qt::AltModifier)) {
-            emit fullscreenToggleRequested();
-            return true;
-        }
-        if (key == Qt::Key_R && (mods & Qt::ControlModifier)) {
-            reset();
-            return true;
-        }
-        switch (key) {
-        case Qt::Key_Escape: closeGame(); return true;
-        case Qt::Key_F2: saveState(); return true;
-        case Qt::Key_F4: loadState(); return true;
-        case Qt::Key_F8: if (m_running) m_session.nextDisc(); return true;
-        case Qt::Key_F9: emit cheatsRequested(); return true;
-        case Qt::Key_F6: setSlot((m_slot + gt::EmulationSession::kStateSlots - 1) % gt::EmulationSession::kStateSlots); return true;
-        case Qt::Key_F7: setSlot((m_slot + 1) % gt::EmulationSession::kStateSlots); return true;
-        case Qt::Key_F3: setScaleMode(ScaleMode((m_scaleMode + 1) % 3)); return true;
-        case Qt::Key_F11: emit fullscreenToggleRequested(); return true;
-        case Qt::Key_P: togglePause(); return true;
-        default: break;
-        }
-    }
-
-    if (key == Qt::Key_Tab) { // hold to fast-forward
-        if (!repeat)
-            setFastForward(pressed);
-        return true;
-    }
-
-    const auto it = m_keyMap.constFind(key);
-    if (it != m_keyMap.cend()) {
-        if (!repeat)
-            m_session.input().setButton(0, it.value(), pressed);
-        return true;
-    }
-    return false;
 }
 
 // --- Properties --------------------------------------------------------------
@@ -349,21 +275,6 @@ void GameController::setFullscreenOnStart(bool enabled)
     m_fullscreenOnStart = enabled;
     QSettings(gt::paths::settingsFile(), QSettings::IniFormat).setValue("video/fullscreenOnStart", enabled);
     emit fullscreenOnStartChanged();
-}
-
-QVariantList GameController::keyBindings() const
-{
-    const auto row = [](const char *action, const char *keys) {
-        return QVariantMap{{"action", QString::fromUtf8(action)}, {"keys", QString::fromUtf8(keys)}};
-    };
-    return {
-        row("D-pad", "Arrow keys"), row("A", "X"), row("B", "Z"), row("X", "S"), row("Y", "A"),
-        row("L / R", "Q / W"), row("L2 / R2", "E / R"), row("Start", "Enter"), row("Select", "Shift"),
-        row("Save / load state", "F2 / F4"), row("State slot", "F6 / F7"), row("Fast-forward (hold)", "Tab"), row("Next disc", "F8"),
-        row("Cheats", "F9"),
-        row("Pause", "P"), row("Reset", "Ctrl+R"), row("Scaling mode", "F3"),
-        row("Full screen", "F11 or Alt+Enter"), row("Back to library", "Esc"),
-    };
 }
 
 void GameController::setFastForward(bool enabled)

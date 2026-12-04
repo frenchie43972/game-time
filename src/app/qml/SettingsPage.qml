@@ -241,6 +241,16 @@ Item {
                     }
                 }
                 SettingRow {
+                    label: "Picture filter"
+                    hint: "Scanlines and CRT look best at 3x or larger. Games can have their own filter (game settings)."
+                    ComboBox {
+                        Layout.preferredWidth: 200
+                        model: GameSettings.filterNames
+                        currentIndex: GameSettings.filter
+                        onActivated: index => GameSettings.filter = index
+                    }
+                }
+                SettingRow {
                     label: "Full screen when a game starts"
                     hint: "The window goes back to normal when you return to the library."
                     Switch {
@@ -271,46 +281,39 @@ Item {
             }
 
             Section {
-                title: "Controls"
-                description: "Keyboard layout for player 1. Remapping and gamepads come in a later phase."
-                GridLayout {
-                    Layout.fillWidth: true
-                    columns: root.width < 600 ? 2 : 4
-                    columnSpacing: 16
-                    rowSpacing: 8
-                    Repeater {
-                        model: GameController.keyBindings
-                        delegate: RowLayout {
-                            required property var modelData
-                            Layout.fillWidth: true
-                            Layout.columnSpan: 2
-                            spacing: 12
-                            Text {
-                                Layout.preferredWidth: 140
-                                text: modelData.action
-                                color: Theme.textMuted
-                                font.pixelSize: 13
-                                elide: Text.ElideRight
-                            }
-                            Rectangle {
-                                implicitWidth: keyText.implicitWidth + 16
-                                implicitHeight: 24
-                                radius: 5
-                                color: Theme.surfaceRaised
-                                border.width: 1
-                                border.color: Theme.border
-                                Text {
-                                    id: keyText
-                                    anchors.centerIn: parent
-                                    text: modelData.keys
-                                    color: Theme.text
-                                    font.pixelSize: 12
-                                }
-                            }
-                            Item { Layout.fillWidth: true }
-                        }
+                title: "Rewind"
+                description: "Hold " + (Input.keyFor("rewind") || "the rewind key") + " (or Back + LB on a gamepad) to play the game backwards. "
+                             + "Uses some memory; systems with very large save states (PS1) may not rewind."
+                SettingRow {
+                    label: "Rewind"
+                    Switch {
+                        checked: GameSettings.rewind
+                        onToggled: GameSettings.rewind = checked
                     }
                 }
+                SettingRow {
+                    label: "How far back"
+                    enabled: GameSettings.rewind
+                    Slider {
+                        id: rewindLength
+                        Layout.preferredWidth: 200
+                        from: 5; to: 120; stepSize: 5
+                        value: GameSettings.rewindSeconds
+                        onMoved: GameSettings.rewindSeconds = value
+                    }
+                    Text {
+                        Layout.preferredWidth: 36
+                        text: Math.round(rewindLength.value) + " s"
+                        color: Theme.textMuted
+                        font.pixelSize: 13
+                    }
+                }
+            }
+
+            Section {
+                title: "Controls"
+                description: "Keyboard and gamepad buttons for player 1, and hotkeys. A second gamepad plays as player 2."
+                ControlsSettings {}
             }
 
             Section {

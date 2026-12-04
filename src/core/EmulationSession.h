@@ -3,6 +3,7 @@
 #include "core/AudioSink.h"
 #include "core/InputState.h"
 #include "core/LibretroCore.h"
+#include "core/Rewind.h"
 
 #include <QImage>
 #include <QObject>
@@ -58,6 +59,17 @@ public:
 
     InputState &input() { return m_input; }
 
+    // Rewind (Phase 5). setRewind() may be called any time; it takes effect on
+    // the emulation thread. While setRewinding(true) the game runs backwards.
+    void setRewind(bool enabled, int seconds);
+    void setRewinding(bool rewinding);
+    bool isRewinding() const { return m_rewinding.load(); }
+
+    // Core options. Overrides are applied when the next game starts.
+    void setCoreOptionOverrides(const QMap<QByteArray, QByteArray> &values) { m_coreOptionOverrides = values; }
+    QList<CoreOption> coreOptions() const;
+    void setCoreOption(const QByteArray &key, const QByteArray &value);
+
     // Copies the latest frame into `out` if it's newer than `serial`.
     bool takeFrame(QImage &out, quint64 &serial);
     QImage currentFrame() const;
@@ -76,6 +88,7 @@ signals:
     void stopped();
     void frameReady();
     void message(const QString &text);
+    void coreOptionsChanged();
 
 private:
     void threadMain(QString corePath, QString romPath);
@@ -94,6 +107,8 @@ private:
     void avInfoChanged(const retro_system_av_info &av) override;
     void coreMessage(const QString &text) override;
     bool fastForwarding() const override { return m_fastForward.load(); }
+    void runRewindTick();
+    void refreshCoreOptions();
 
     std::thread m_thread;
     std::atomic<bool> m_running{false};
@@ -118,6 +133,18 @@ private:
     QByteArray m_lastSram;
     InputState m_input;
     std::function<void(LibretroCore &)> m_frameHook;
+
+    // Rewind and core options
+    Rewinder m_rewinder;                         // emulation thread only
+    std::atomic<bool> m_rewinding{false};
+    std::atomic<bool> m_rewindEnabled{true};
+    std::atomic<int> m_rewindSeconds{20};
+    std::atomic<bool> m_rewindConfigDirty{true};
+    bool m_rewindWasHeld = false;                // emulation thread only
+    double m_fps = 60.0;
+    QMap<QByteArray, QByteArray> m_coreOptionOverrides; // UI thread, read at start
+    mutable std::mutex m_optionsMutex;
+    QList<CoreOption> m_coreOptions;
 
     // Set before started() is emitted; read-only afterwards.
     QString m_coreName;

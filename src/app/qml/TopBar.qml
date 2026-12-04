@@ -9,6 +9,7 @@ ToolBar {
     property bool showSearch: true
     signal menuRequested()
     signal settingsRequested()
+    signal couchRequested()
 
     implicitHeight: 56
 
@@ -100,6 +101,15 @@ ToolBar {
                 border.width: 1
                 border.color: search.activeFocus ? Theme.accent : Theme.border
             }
+        }
+
+        IconButton {
+            text: "🎮"
+            Accessible.name: "Couch mode"
+            ToolTip.visible: hovered
+            ToolTip.delay: 500
+            ToolTip.text: "Couch mode: full screen for gamepads (F12, or Start on a pad)"
+            onClicked: root.couchRequested()
         }
 
         IconButton {

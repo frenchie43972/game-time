@@ -37,7 +37,6 @@ class GameController : public QObject {
     Q_PROPERTY(QStringList romNameFilters READ romNameFilters NOTIFY coresChanged)
     Q_PROPERTY(int volume READ volume WRITE setVolume NOTIFY volumeChanged)
     Q_PROPERTY(bool fullscreenOnStart READ fullscreenOnStart WRITE setFullscreenOnStart NOTIFY fullscreenOnStartChanged)
-    Q_PROPERTY(QVariantList keyBindings READ keyBindings CONSTANT)
 
 public:
     enum ScaleMode { Integer, Fit, Stretch };
@@ -66,9 +65,6 @@ public:
     Q_INVOKABLE void releaseAllKeys();
     Q_INVOKABLE void showToast(const QString &text, int ms = 2500);
 
-    // Called by GameView. Returns true if the key was used.
-    bool handleKey(QKeyEvent *event, bool pressed);
-
     gt::EmulationSession *session() { return &m_session; }
 
     bool running() const { return m_running; }
@@ -89,9 +85,10 @@ public:
     void setVolume(int volume);
     bool fullscreenOnStart() const { return m_fullscreenOnStart; }
     void setFullscreenOnStart(bool enabled);
-    QVariantList keyBindings() const;
+    void setFastForward(bool enabled);
 
 signals:
+    void gameStarting(const QString &romPath); // just before the core loads (per-game settings)
     void gameStarted(const QString &romPath);
     void gameStopped(const QString &romPath, qint64 playedSeconds);
     void volumeChanged();
@@ -108,7 +105,6 @@ signals:
     void cheatsRequested(); // F9: open the cheat menu
 
 private:
-    void setFastForward(bool enabled);
     void setRunning(bool running);
     void setLoading(bool loading);
     void finishPlaySession();
@@ -127,7 +123,6 @@ private:
     gt::CoreRegistry m_registry;
     gt::EmulationSession m_session;
     SdlAudioSink m_audio;
-    QHash<int, unsigned> m_keyMap; // Qt::Key -> RETRO_DEVICE_ID_JOYPAD_*
     QTimer m_toastTimer;
     QString m_coreOverride;
 

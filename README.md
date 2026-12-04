@@ -40,27 +40,37 @@ You can also open a single game with **Open game file…**, drag a file onto the
 
 ### Default controls
 
-| Controller | Keyboard |
-|---|---|
-| D-pad | Arrow keys |
-| B / A | Z / X |
-| Y / X | A / S |
-| L / R | Q / W |
-| L2 / R2 | E / R |
-| Start / Select | Enter / Shift |
+Everything below can be changed in **Settings → Controls** (click a binding, then press the new key or pad button; right-click clears it). Gamepads are optional and can be plugged in at any time: the first is player 1, the second player 2.
 
-| Hotkey | Action |
-|---|---|
-| F2 / F4 | Save / load state |
-| F6 / F7 | Previous / next state slot (0–9) |
-| Tab (hold) | Fast-forward (4×) |
-| F8 | Next disc (multi-disc games) |
-| F9 | Cheats: add codes, import `.cht` files, memory search |
-| P | Pause |
-| Ctrl+R | Reset |
-| F3 | Cycle scaling: integer → fit → stretch |
-| F11 or Alt+Enter | Full screen |
-| Esc | Back to the library (battery save is written) |
+| Controller | Keyboard | Gamepad |
+|---|---|---|
+| D-pad | Arrow keys | D-pad or left stick |
+| B / A | Z / X | A / B (bottom / right) |
+| Y / X | A / S | X / Y (left / top) |
+| L / R | Q / W | LB / RB |
+| L2 / R2 | E / R | LT / RT |
+| Start / Select | Enter / Shift | Start / Back |
+
+On a gamepad, hotkeys need **Back** held.
+
+| Hotkey | Keyboard | Gamepad (Back +) |
+|---|---|---|
+| Save / load state | F2 / F4 | Y / X |
+| Previous / next state slot (0–9) | F6 / F7 | D-pad left / right |
+| Fast-forward (hold, 4×) | Tab | RB |
+| Rewind (hold) | Backspace | LB |
+| Pause | P | A |
+| Game settings menu (resume, states, this game's settings, core options) | F10 | B |
+| Next disc (multi-disc games) | F8 | D-pad down |
+| Cheats: add codes, import `.cht` files, memory search | F9 | — |
+| Cycle scaling: integer → fit → stretch | F3 | — |
+| Full screen | F11 or Alt+Enter | D-pad up |
+| Reset | Ctrl+R | — |
+| Back to the library (battery save is written) | Esc | Start |
+
+In the library, **F12** (or Start on a gamepad) opens **couch mode**: full screen, big tiles, driven by the pad or the arrow keys (A / Enter plays, B / Esc leaves, LB / RB change shelf, Y / F toggles favorite).
+
+**Picture filters** (scanlines, CRT) and **rewind** are in Settings → Video and Settings → Rewind. Any game can override scaling, filter and rewind, from its details panel or the in-game menu (F10), which also has the core's options for that game.
 
 Battery saves, save states, box art, the game databases and the library (`gametime.db`) live in `%APPDATA%\GameTime` (Settings → Storage → Open folder).
 

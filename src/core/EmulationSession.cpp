@@ -41,6 +41,8 @@ void EmulationSession::start(const QString &corePath, const QString &romPath, Au
     m_stopRequested = false;
     m_paused = false;
     m_fastForward = false;
+    m_rewinding = false;
+    m_rewindConfigDirty = true;
     m_input.clear();
     m_audio = audio;
     m_frameHook = nullptr;
@@ -77,6 +79,41 @@ void EmulationSession::setPaused(bool paused)
 void EmulationSession::setFastForward(bool enabled)
 {
     m_fastForward = enabled;
+}
+
+void EmulationSession::setRewind(bool enabled, int seconds)
+{
+    m_rewindEnabled = enabled;
+    m_rewindSeconds = seconds;
+    m_rewindConfigDirty = true;
+}
+
+void EmulationSession::setRewinding(bool rewinding)
+{
+    m_rewinding = rewinding;
+}
+
+QList<CoreOption> EmulationSession::coreOptions() const
+{
+    std::lock_guard lock(m_optionsMutex);
+    return m_coreOptions;
+}
+
+void EmulationSession::setCoreOption(const QByteArray &key, const QByteArray &value)
+{
+    post([this, key, value] {
+        if (m_core->setVariable(key, value))
+            refreshCoreOptions();
+    });
+}
+
+void EmulationSession::refreshCoreOptions()
+{
+    {
+        std::lock_guard lock(m_optionsMutex);
+        m_coreOptions = m_core ? m_core->options() : QList<CoreOption>{};
+    }
+    emit coreOptionsChanged();
 }
 
 void EmulationSession::reset()
@@ -208,6 +245,7 @@ void EmulationSession::threadMain(QString corePath, QString romPath)
 
     auto core = std::make_unique<LibretroCore>();
     const bool ok = core->load(corePath)
+                    && (core->setVariableOverrides(m_coreOptionOverrides), true)
                     && core->initialize(this, paths::ensureDir(paths::biosDir()),
                                         paths::ensureDir(paths::savesDir()))
                     && core->loadGame(romPath);
@@ -227,6 +265,8 @@ void EmulationSession::threadMain(QString corePath, QString romPath)
     updateAspect(av);
 
     const double fps = av.timing.fps > 1.0 ? av.timing.fps : 60.0;
+    m_fps = fps;
+    refreshCoreOptions();
     if (m_audio && av.timing.sample_rate > 0)
         m_audio->open(av.timing.sample_rate);
 
@@ -257,11 +297,18 @@ void EmulationSession::threadMain(QString corePath, QString romPath)
             continue;
         }
 
-        const int runs = m_fastForward ? kFastForwardSpeed : 1;
-        for (int i = 0; i < runs; ++i) {
-            if (m_frameHook)
-                m_frameHook(*m_core);
-            m_core->run();
+        if (m_rewindConfigDirty.exchange(false))
+            m_rewinder.configure(*m_core, m_rewindEnabled, m_rewindSeconds, m_fps);
+        if (m_rewinding || m_rewindWasHeld) {
+            runRewindTick();
+        } else {
+            const int runs = m_fastForward ? kFastForwardSpeed : 1;
+            for (int i = 0; i < runs; ++i) {
+                if (m_frameHook)
+                    m_frameHook(*m_core);
+                m_core->run();
+                m_rewinder.frameDone(*m_core);
+            }
         }
 
         if (++framesSinceSramCheck >= sramCheckFrames) {
@@ -278,6 +325,7 @@ void EmulationSession::threadMain(QString corePath, QString romPath)
     }
 
     saveSram(true);
+    m_rewinder.clear();
     if (m_audio)
         m_audio->close();
     m_core.reset(); // unload game, deinit, free DLL
@@ -287,6 +335,29 @@ void EmulationSession::threadMain(QString corePath, QString romPath)
     timeEndPeriod(1);
 #endif
     emit stopped();
+}
+
+void EmulationSession::runRewindTick()
+{
+    const bool held = m_rewinding;
+    if (held && !m_rewindWasHeld && !m_rewinder.available())
+        emit message(m_rewinder.unavailableReason());
+    m_rewindWasHeld = held;
+    if (!held) { // just let go: play on from here
+        if (m_audio)
+            m_audio->clear();
+        m_core->run();
+        m_rewinder.frameDone(*m_core);
+        return;
+    }
+    if (!m_rewinder.available()) {
+        m_core->run(); // nothing to rewind to: keep playing
+        return;
+    }
+    // Step back one captured state and show it. Running a frame from the
+    // restored state draws its picture; the audio is dropped while rewinding.
+    if (m_rewinder.stepBack(*m_core))
+        m_core->run();
 }
 
 void EmulationSession::drainCommands()
@@ -392,7 +463,7 @@ void EmulationSession::videoFrame(const void *data, unsigned width, unsigned hei
 
 size_t EmulationSession::audioBatch(const int16_t *data, size_t frames)
 {
-    if (m_audio && !m_fastForward)
+    if (m_audio && !m_fastForward && !(m_rewinding && m_rewinder.available()))
         m_audio->push(data, frames);
     return frames;
 }

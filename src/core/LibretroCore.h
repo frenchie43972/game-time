@@ -22,6 +22,14 @@ struct CoreInfo {
     unsigned apiVersion = 0;
 };
 
+// One core option (legacy SET_VARIABLES format) and its current value.
+struct CoreOption {
+    QByteArray key;
+    QString description;
+    QList<QByteArray> values; // first is the core's default
+    QByteArray value;
+};
+
 // What a running core needs from the frontend. All calls arrive on the thread
 // that calls LibretroCore::run() (the emulation thread).
 class CoreFrontend {
@@ -94,6 +102,12 @@ public:
 
     // Current value of a core option, e.g. variable("mesen_aspect_ratio").
     QByteArray variable(const QByteArray &key) const { return m_variables.value(key); }
+    // Every option the core declared, with current values.
+    QList<CoreOption> options() const;
+    // Changes an option; the core sees it on its next GET_VARIABLE_UPDATE.
+    bool setVariable(const QByteArray &key, const QByteArray &value);
+    // Values to use instead of the core's defaults (per-game settings). Set before loadGame().
+    void setVariableOverrides(const QMap<QByteArray, QByteArray> &values) { m_variableOverrides = values; }
 
 private:
     // One pointer per libretro entry point, named without the "retro_" prefix.
@@ -156,6 +170,8 @@ private:
     QByteArray m_gameData;
     QMap<QByteArray, QByteArray> m_variables;
     bool m_variablesDirty = false;
+    QList<CoreOption> m_options; // declarations (value unused here)
+    QMap<QByteArray, QByteArray> m_variableOverrides;
     retro_disk_control_ext_callback m_disk{};
 };
 

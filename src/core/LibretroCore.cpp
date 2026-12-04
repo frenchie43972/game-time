@@ -5,6 +5,7 @@
 #include <QFileInfo>
 #include <QLoggingCategory>
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 #include <utility>
@@ -87,6 +88,7 @@ void LibretroCore::unload()
     m_gameData.clear();
     m_variables.clear();
     m_variablesDirty = false;
+    m_options.clear();
     m_disk = {};
 }
 
@@ -179,6 +181,26 @@ bool LibretroCore::unserialize(const QByteArray &state)
         return false;
     makeActive();
     return m_api.unserialize(state.constData(), size_t(state.size()));
+}
+
+QList<CoreOption> LibretroCore::options() const
+{
+    QList<CoreOption> list = m_options;
+    for (CoreOption &o : list)
+        o.value = m_variables.value(o.key);
+    return list;
+}
+
+bool LibretroCore::setVariable(const QByteArray &key, const QByteArray &value)
+{
+    const auto it = std::find_if(m_options.cbegin(), m_options.cend(), [&key](const CoreOption &o) { return o.key == key; });
+    if (it == m_options.cend() || !it->values.contains(value))
+        return false;
+    if (m_variables.value(key) != value) {
+        m_variables.insert(key, value);
+        m_variablesDirty = true;
+    }
+    return true;
 }
 
 int LibretroCore::discCount()
@@ -276,8 +298,13 @@ bool LibretroCore::environment(unsigned cmd, void *data)
             const qsizetype sep = spec.indexOf("; ");
             const QByteArray choices = sep >= 0 ? spec.mid(sep + 2) : spec;
             const QByteArray key(v->key);
-            if (!m_variables.contains(key))
-                m_variables.insert(key, choices.split('|').value(0));
+            CoreOption option{key, QString::fromUtf8(sep >= 0 ? spec.left(sep) : key), choices.split('|'), {}};
+            if (!m_variables.contains(key)) {
+                const QByteArray wanted = m_variableOverrides.value(key);
+                m_variables.insert(key, option.values.contains(wanted) ? wanted : option.values.value(0));
+            }
+            m_options.removeIf([&key](const CoreOption &o) { return o.key == key; });
+            m_options.append(std::move(option));
         }
         m_variablesDirty = true;
         return true;

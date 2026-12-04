@@ -9,7 +9,9 @@ add_library(gametime_core STATIC
     LibretroCore.h
     LibretroCore.cpp
     Paths.h
-    Paths.cpp)
+    Paths.cpp
+    Rewind.h
+    Rewind.cpp)
 
 target_include_directories(gametime_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(gametime_core PUBLIC Qt6::Core Qt6::Gui libretro_api)

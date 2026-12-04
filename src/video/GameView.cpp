@@ -1,11 +1,32 @@
 #include "GameView.h"
 
 #include "GameController.h"
+#include "GameSettingsController.h"
+#include "InputController.h"
 
 #include <QQuickWindow>
+#include <QRunnable>
 #include <QSGSimpleTextureNode>
+#include <QSGTextureProvider>
 
 #include <cmath>
+
+// Holds the current frame's texture for both the view's own node and any
+// ShaderEffect (picture filter) that uses the view as its source.
+class FrameTextureProvider : public QSGTextureProvider {
+public:
+    ~FrameTextureProvider() override { delete m_texture; }
+    QSGTexture *texture() const override { return m_texture; }
+    void setTexture(QSGTexture *texture)
+    {
+        delete m_texture;
+        m_texture = texture;
+        emit textureChanged();
+    }
+
+private:
+    QSGTexture *m_texture = nullptr;
+};
 
 GameView::GameView(QQuickItem *parent)
     : QQuickItem(parent)
@@ -15,29 +36,77 @@ GameView::GameView(QQuickItem *parent)
     setActiveFocusOnTab(false); // Tab is the fast-forward key, not focus navigation
 
     GameController *controller = GameController::instance();
-    connect(controller->session(), &gt::EmulationSession::frameReady, this, &QQuickItem::update);
-    connect(controller, &GameController::scaleModeChanged, this, &QQuickItem::update);
+    connect(controller->session(), &gt::EmulationSession::frameReady, this, [this] {
+        updateContent(GameController::instance()->session()->currentFrame().size()); // size or aspect may change
+        update();
+    });
+    connect(GameSettingsController::instance(), &GameSettingsController::effectiveChanged, this,
+            [this] { updateContent(m_frameSize); });
+}
+
+GameView::~GameView()
+{
+    delete m_provider; // normally already handed to the render thread by releaseResources()
+}
+
+void GameView::setDrawFrame(bool draw)
+{
+    if (draw == m_drawFrame)
+        return;
+    m_drawFrame = draw;
+    emit drawFrameChanged();
+    update();
+}
+
+QSGTextureProvider *GameView::textureProvider() const
+{
+    if (!m_provider)
+        m_provider = new FrameTextureProvider;
+    return m_provider;
+}
+
+void GameView::releaseResources()
+{
+    if (m_provider && window()) {
+        FrameTextureProvider *provider = m_provider;
+        window()->scheduleRenderJob(QRunnable::create([provider] { delete provider; }),
+                                    QQuickWindow::BeforeSynchronizingStage);
+        m_provider = nullptr;
+    }
 }
 
 QSGNode *GameView::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *)
 {
     auto *node = static_cast<QSGSimpleTextureNode *>(oldNode);
+    textureProvider(); // make sure it exists
 
     QImage frame;
     if (GameController::instance()->session()->takeFrame(frame, m_serial)) {
         if (!node) {
             node = new QSGSimpleTextureNode;
-            node->setOwnsTexture(true);
+            node->setOwnsTexture(false); // the provider owns it
             node->setFiltering(QSGTexture::Nearest); // crisp pixels
         }
-        // The node owns its texture, so setTexture() also deletes the previous one.
-        node->setTexture(window()->createTextureFromImage(frame));
-        m_frameSize = frame.size();
+        QSGTexture *texture = window()->createTextureFromImage(frame);
+        texture->setFiltering(QSGTexture::Nearest);
+        m_provider->setTexture(texture); // deletes the previous one
+        node->setTexture(texture);
     }
 
     if (node && node->texture())
-        node->setRect(targetRect(m_frameSize));
+        node->setRect(m_drawFrame ? m_contentRect : QRectF());
     return node;
+}
+
+void GameView::updateContent(QSize frameSize)
+{
+    const QRectF rect = targetRect(frameSize);
+    if (frameSize == m_frameSize && rect == m_contentRect)
+        return;
+    m_frameSize = frameSize;
+    m_contentRect = rect;
+    emit contentChanged();
+    update();
 }
 
 QRectF GameView::targetRect(QSize frameSize) const
@@ -56,7 +125,7 @@ QRectF GameView::targetRect(QSize frameSize) const
 
     qreal w = areaW;
     qreal h = areaH;
-    switch (GameController::instance()->scaleMode()) {
+    switch (GameSettingsController::instance()->effectiveScaleMode()) {
     case GameController::Integer: {
         int k = int(areaH / frameSize.height());
         while (k >= 1 && k * frameSize.height() * aspect > areaW)
@@ -78,7 +147,7 @@ QRectF GameView::targetRect(QSize frameSize) const
         w = std::round(w);
         h = std::round(h);
         break;
-    case GameController::Stretch:
+    default: // Stretch
         break;
     }
 
@@ -89,24 +158,24 @@ QRectF GameView::targetRect(QSize frameSize) const
 
 void GameView::keyPressEvent(QKeyEvent *event)
 {
-    if (!GameController::instance()->handleKey(event, true))
+    if (!InputController::instance()->handleKey(event, true))
         event->ignore();
 }
 
 void GameView::keyReleaseEvent(QKeyEvent *event)
 {
-    if (!GameController::instance()->handleKey(event, false))
+    if (!InputController::instance()->handleKey(event, false))
         event->ignore();
 }
 
 void GameView::focusOutEvent(QFocusEvent *event)
 {
-    GameController::instance()->releaseAllKeys(); // no stuck buttons after Alt+Tab
+    InputController::instance()->releaseKeyboard(); // no stuck buttons after Alt+Tab
     QQuickItem::focusOutEvent(event);
 }
 
 void GameView::geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry)
 {
     QQuickItem::geometryChange(newGeometry, oldGeometry);
-    update();
+    updateContent(m_frameSize);
 }

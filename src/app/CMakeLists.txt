@@ -28,6 +28,10 @@ qt_add_qml_module(GameTime
         qml/GameDetails.qml
         qml/SettingsPage.qml
         qml/CheatsPanel.qml
+        qml/PictureFilter.qml
+        qml/GameSettingsPanel.qml
+        qml/ControlsSettings.qml
+        qml/CouchView.qml
     SOURCES
         AppInfo.h
         AppInfo.cpp
@@ -41,10 +45,23 @@ qt_add_qml_module(GameTime
         GameListModel.cpp
         LibraryController.h
         LibraryController.cpp
+        InputController.h
+        InputController.cpp
+        GameSettingsController.h
+        GameSettingsController.cpp
+        ../input/Gamepads.h
+        ../input/Gamepads.cpp
         ../video/GameView.h
         ../video/GameView.cpp
         ../audio/SdlAudioSink.h
         ../audio/SdlAudioSink.cpp)
+
+# Picture filters (compiled to .qsb, loaded from qrc:/gametime/shaders/).
+qt_add_shaders(GameTime "gametime_shaders"
+    PREFIX "/gametime"
+    FILES
+        shaders/scanlines.frag
+        shaders/crt.frag)
 
 target_include_directories(GameTime PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -58,6 +75,7 @@ target_link_libraries(GameTime PRIVATE
     gametime_core
     gametime_library
     gametime_cheats
+    gametime_input
     SDL3::SDL3-static)
 if(WIN32)
     target_link_libraries(GameTime PRIVATE dbghelp)

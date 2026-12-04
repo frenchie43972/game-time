@@ -16,7 +16,7 @@ set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 option(GAMETIME_BUILD_TESTS "Build unit tests" ON)
 
 # --- Qt -----------------------------------------------------------------------
-find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Quick QuickControls2 Sql)
+find_package(Qt6 6.8 REQUIRED COMPONENTS Core Gui Network Quick QuickControls2 Sql ShaderTools)
 qt_standard_project_setup(REQUIRES 6.8)
 
 # --- SDL3 (audio, gamepads) — built from source, linked statically ----------
