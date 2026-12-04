@@ -24,6 +24,24 @@ python -m venv "$env:LOCALAPPDATA\GameTimeTools\aqt-venv"; & "$env:LOCALAPPDATA\
 
 > **Why Qt 6.8 and not 6.11+:** Qt changed its download repository layout starting with 6.9/6.10, and aqtinstall 3.3.0 can't read the new layout yet. 6.8 LTS has everything this project needs. Upgrade later through the official Qt installer or a newer aqtinstall.
 
+## Building
+
+From any PowerShell window in the repo (the script loads the MSVC environment itself):
+
+```powershell
+.\scripts\dev.ps1 build
+```
+
+```powershell
+.\scripts\dev.ps1 test
+```
+
+```powershell
+.\scripts\dev.ps1 run
+```
+
+Add `-Preset release` for an optimized build. To check a core DLL: `.\scripts\dev.ps1 run --probe-core path\to\core.dll`.
+
 ## Not needed for playing
 
 Once the app is built and deployed (`windeployqt`), the output folder is self-contained. The tools above are only needed to keep developing.

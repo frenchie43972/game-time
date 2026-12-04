@@ -4,8 +4,11 @@ Each phase ends with something playable.
 
 ## Phase 0: Toolchain and skeleton
 - [x] Install Visual Studio 2022 Build Tools (C++ workload, includes CMake and Ninja) and Qt 6.8.3 LTS (msvc2022_64). See [SETUP.md](SETUP.md)
-- [ ] CMake project that builds an empty Qt Quick window
-- [ ] Vendor `libretro.h`; fetch SDL3
+- [x] CMake project with presets, `scripts/dev.ps1` helper
+- [x] Vendor `libretro.h`; fetch SDL3 (static)
+- [x] Responsive app shell: top bar, system sidebar (drawer when narrow), empty library view
+- [x] Core loader: load a core DLL, validate all 25 entry points, read core info (`--probe-core`)
+- [x] Unit tests with a dummy core
 
 ## Phase 1: First game running (NES)
 - [ ] libretro core host: load the DLL, load a game, run frames

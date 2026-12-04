@@ -1,0 +1,33 @@
+qt_add_executable(GameTime main.cpp)
+
+# Debug builds keep a console window for log output; other builds are windowed only.
+if(NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set_target_properties(GameTime PROPERTIES WIN32_EXECUTABLE ON)
+endif()
+
+set_source_files_properties(
+    qml/Theme.qml
+    qml/SystemCatalog.qml
+    PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
+qt_add_qml_module(GameTime
+    URI GameTime
+    QML_FILES
+        qml/Main.qml
+        qml/Theme.qml
+        qml/SystemCatalog.qml
+        qml/TopBar.qml
+        qml/Sidebar.qml
+        qml/SidebarItem.qml
+        qml/SectionLabel.qml
+        qml/LibraryView.qml
+    SOURCES
+        AppInfo.h
+        AppInfo.cpp)
+
+target_compile_definitions(GameTime PRIVATE GAMETIME_VERSION="${PROJECT_VERSION}")
+target_link_libraries(GameTime PRIVATE
+    Qt6::Quick
+    Qt6::QuickControls2
+    gametime_core
+    SDL3::SDL3-static)

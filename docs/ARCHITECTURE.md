@@ -117,19 +117,22 @@ GameTime/
 
 ROMs stay wherever you keep them. The app only stores their paths.
 
-## Repo layout (planned)
+## Repo layout
 
 ```
 src/
-  app/        # main(), app setup, QML registration
+  app/        # main(), AppInfo, and the QML UI (app/qml/)
   core/       # libretro host, emulation thread, save states, rewind
-  video/      # game view QQuickItem, scaling, shaders
-  audio/      # SDL3 audio output, rate control
-  input/      # keyboard/gamepad mapping, hotkeys
-  library/    # scanner, hashing, DAT matching, SQLite
-  cheats/     # cheat database, memory search
-qml/          # UI screens and components
-third_party/  # libretro.h, small vendored libraries
+  video/      # (planned) game view QQuickItem, scaling, shaders
+  audio/      # (planned) SDL3 audio output, rate control
+  input/      # (planned) keyboard/gamepad mapping, hotkeys
+  library/    # (planned) scanner, hashing, DAT matching, SQLite
+  cheats/     # (planned) cheat database, memory search
+tests/        # Qt Test unit tests + a dummy libretro core
+scripts/      # dev.ps1: build / test / run helper
+third_party/  # libretro.h (MIT), small vendored libraries
 cores/        # core DLLs (gitignored)
 docs/
 ```
+
+SDL3 is fetched by CMake (`FetchContent`) and linked statically.
