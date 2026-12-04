@@ -1,0 +1,391 @@
+#include "core/EmulationSession.h"
+
+#include "core/Paths.h"
+
+#include <QFile>
+#include <QFileInfo>
+#include <QLoggingCategory>
+#include <QSaveFile>
+
+#include <chrono>
+#include <cstring>
+
+#ifdef _WIN32
+#  define WIN32_LEAN_AND_MEAN
+#  include <windows.h>
+#  include <timeapi.h>
+#endif
+
+Q_DECLARE_LOGGING_CATEGORY(lcCore)
+
+namespace gt {
+
+using Clock = std::chrono::steady_clock;
+
+EmulationSession::EmulationSession(QObject *parent)
+    : QObject(parent)
+{
+}
+
+EmulationSession::~EmulationSession()
+{
+    stop();
+}
+
+// --- Control (UI thread) ---------------------------------------------------
+
+void EmulationSession::start(const QString &corePath, const QString &romPath, AudioSink *audio)
+{
+    stop();
+
+    m_stopRequested = false;
+    m_paused = false;
+    m_fastForward = false;
+    m_input.clear();
+    m_audio = audio;
+    m_coreName.clear();
+    m_gameName = QFileInfo(romPath).completeBaseName();
+    {
+        std::lock_guard lock(m_frameMutex);
+        m_frame = QImage();
+        m_frameSerial = 0;
+        m_aspect = 4.0 / 3.0;
+    }
+    m_frameNotified = false;
+
+    m_thread = std::thread(&EmulationSession::threadMain, this, corePath, romPath);
+}
+
+void EmulationSession::stop()
+{
+    if (!m_thread.joinable())
+        return;
+    m_stopRequested = true;
+    m_commandCv.notify_all();
+    m_thread.join();
+    std::lock_guard lock(m_commandMutex);
+    m_commands.clear();
+}
+
+void EmulationSession::setPaused(bool paused)
+{
+    m_paused = paused;
+    m_commandCv.notify_all();
+}
+
+void EmulationSession::setFastForward(bool enabled)
+{
+    m_fastForward = enabled;
+}
+
+void EmulationSession::reset()
+{
+    post([this] {
+        m_core->reset();
+        emit message(QStringLiteral("Reset"));
+    });
+}
+
+void EmulationSession::saveState(int slot)
+{
+    post([this, slot] {
+        const QByteArray state = m_core->serialize();
+        if (state.isEmpty()) {
+            emit message(QStringLiteral("This core doesn't support save states"));
+            return;
+        }
+        const QString path = statePath(slot);
+        paths::ensureDir(QFileInfo(path).absolutePath());
+        QSaveFile file(path);
+        if (!file.open(QIODevice::WriteOnly) || file.write(state) != state.size() || !file.commit()) {
+            emit message(QStringLiteral("Couldn't save state %1: %2").arg(slot).arg(file.errorString()));
+            return;
+        }
+        const QImage thumb = currentFrame();
+        if (!thumb.isNull())
+            thumb.save(path + QStringLiteral(".png"));
+        emit message(QStringLiteral("Saved state %1").arg(slot));
+    });
+}
+
+void EmulationSession::loadState(int slot)
+{
+    post([this, slot] {
+        QFile file(statePath(slot));
+        if (!file.open(QIODevice::ReadOnly)) {
+            emit message(QStringLiteral("State %1 is empty").arg(slot));
+            return;
+        }
+        if (!m_core->unserialize(file.readAll())) {
+            emit message(QStringLiteral("Couldn't load state %1").arg(slot));
+            return;
+        }
+        if (m_audio)
+            m_audio->clear();
+        emit message(QStringLiteral("Loaded state %1").arg(slot));
+    });
+}
+
+bool EmulationSession::takeFrame(QImage &out, quint64 &serial)
+{
+    std::lock_guard lock(m_frameMutex);
+    m_frameNotified = false;
+    if (m_frameSerial == serial || m_frame.isNull())
+        return false;
+    out = m_frame; // implicitly shared; the emulation thread writes to its own buffer
+    serial = m_frameSerial;
+    return true;
+}
+
+QImage EmulationSession::currentFrame() const
+{
+    std::lock_guard lock(m_frameMutex);
+    return m_frame;
+}
+
+double EmulationSession::aspectRatio() const
+{
+    std::lock_guard lock(m_frameMutex);
+    return m_aspect;
+}
+
+QString EmulationSession::statePath(int slot) const
+{
+    return QStringLiteral("%1/%2/%3.state%4")
+        .arg(paths::statesDir(), m_coreName, m_gameName)
+        .arg(slot);
+}
+
+QString EmulationSession::sramPath() const
+{
+    return QStringLiteral("%1/%2/%3.srm").arg(paths::savesDir(), m_coreName, m_gameName);
+}
+
+void EmulationSession::post(std::function<void()> fn)
+{
+    if (!m_running)
+        return;
+    {
+        std::lock_guard lock(m_commandMutex);
+        m_commands.push_back(std::move(fn));
+    }
+    m_commandCv.notify_all();
+}
+
+// --- Emulation thread --------------------------------------------------------
+
+void EmulationSession::threadMain(QString corePath, QString romPath)
+{
+#ifdef _WIN32
+    timeBeginPeriod(1); // 1 ms sleep granularity for frame pacing
+#endif
+
+    auto core = std::make_unique<LibretroCore>();
+    const bool ok = core->load(corePath)
+                    && core->initialize(this, paths::ensureDir(paths::biosDir()),
+                                        paths::ensureDir(paths::savesDir()))
+                    && core->loadGame(romPath);
+    if (!ok) {
+        const QString error = core->errorString();
+        core.reset();
+#ifdef _WIN32
+        timeEndPeriod(1);
+#endif
+        emit failed(error);
+        return;
+    }
+
+    m_core = std::move(core);
+    m_coreName = m_core->info().name;
+    const retro_system_av_info av = m_core->avInfo();
+    updateAspect(av);
+
+    const double fps = av.timing.fps > 1.0 ? av.timing.fps : 60.0;
+    if (m_audio && av.timing.sample_rate > 0)
+        m_audio->open(av.timing.sample_rate);
+
+    loadSram();
+    m_running = true;
+    emit started();
+    qCInfo(lcCore, "Running %s with %s at %.3f fps", qPrintable(m_gameName), qPrintable(m_coreName), fps);
+
+    const auto frameTime = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(1.0 / fps));
+    const int sramCheckFrames = int(fps * 5); // look for battery-save changes every ~5 s
+    int framesSinceSramCheck = 0;
+    bool audioPaused = false;
+    auto next = Clock::now();
+
+    while (!m_stopRequested) {
+        drainCommands();
+
+        const bool paused = m_paused;
+        if (m_audio && paused != audioPaused) {
+            m_audio->setPaused(paused);
+            audioPaused = paused;
+        }
+        if (paused) {
+            std::unique_lock lock(m_commandMutex);
+            m_commandCv.wait_for(lock, std::chrono::milliseconds(50),
+                                 [this] { return m_stopRequested || !m_paused || !m_commands.empty(); });
+            next = Clock::now();
+            continue;
+        }
+
+        const int runs = m_fastForward ? kFastForwardSpeed : 1;
+        for (int i = 0; i < runs; ++i)
+            m_core->run();
+
+        if (++framesSinceSramCheck >= sramCheckFrames) {
+            framesSinceSramCheck = 0;
+            saveSram(false);
+        }
+
+        next += frameTime;
+        const auto now = Clock::now();
+        if (now - next > std::chrono::milliseconds(250))
+            next = now; // fell far behind (debugger, window drag): don't try to catch up
+        else
+            std::this_thread::sleep_until(next);
+    }
+
+    saveSram(true);
+    if (m_audio)
+        m_audio->close();
+    m_core.reset(); // unload game, deinit, free DLL
+    m_running = false;
+
+#ifdef _WIN32
+    timeEndPeriod(1);
+#endif
+    emit stopped();
+}
+
+void EmulationSession::drainCommands()
+{
+    std::deque<std::function<void()>> commands;
+    {
+        std::lock_guard lock(m_commandMutex);
+        commands.swap(m_commands);
+    }
+    for (auto &command : commands)
+        command();
+}
+
+void EmulationSession::loadSram()
+{
+    const size_t size = m_core->memorySize(RETRO_MEMORY_SAVE_RAM);
+    auto *data = static_cast<char *>(m_core->memoryData(RETRO_MEMORY_SAVE_RAM));
+    if (size == 0 || !data)
+        return;
+
+    QFile file(sramPath());
+    if (file.open(QIODevice::ReadOnly)) {
+        const QByteArray saved = file.read(qint64(size));
+        std::memcpy(data, saved.constData(), size_t(saved.size()));
+        qCInfo(lcCore, "Loaded battery save %s", qPrintable(file.fileName()));
+    }
+    m_lastSram = QByteArray(data, qsizetype(size));
+}
+
+void EmulationSession::saveSram(bool force)
+{
+    const size_t size = m_core ? m_core->memorySize(RETRO_MEMORY_SAVE_RAM) : 0;
+    const auto *data = m_core ? static_cast<const char *>(m_core->memoryData(RETRO_MEMORY_SAVE_RAM)) : nullptr;
+    if (size == 0 || !data)
+        return;
+
+    const QByteArray current(data, qsizetype(size));
+    const QString path = sramPath();
+    if (current == m_lastSram && (!force || QFile::exists(path)))
+        return;
+    if (!QFile::exists(path) && current.count('\0') == current.size())
+        return; // never written by the game: don't create an empty save file
+
+    paths::ensureDir(QFileInfo(path).absolutePath());
+    QSaveFile file(path);
+    if (file.open(QIODevice::WriteOnly) && file.write(current) == current.size() && file.commit())
+        m_lastSram = current;
+    else
+        qCWarning(lcCore, "Couldn't write battery save %s: %s", qPrintable(path), qPrintable(file.errorString()));
+}
+
+void EmulationSession::updateAspect(const retro_system_av_info &av)
+{
+    const auto &g = av.geometry;
+    double aspect = g.aspect_ratio > 0.0f ? double(g.aspect_ratio) : 0.0;
+    if (aspect <= 0.0 && g.base_height > 0)
+        aspect = double(g.base_width) / double(g.base_height);
+    if (aspect <= 0.0)
+        aspect = 4.0 / 3.0;
+    std::lock_guard lock(m_frameMutex);
+    m_aspect = aspect;
+}
+
+void EmulationSession::videoFrame(const void *data, unsigned width, unsigned height, size_t pitch,
+                                  retro_pixel_format format)
+{
+    if (!data || width == 0 || height == 0)
+        return; // duplicate frame: keep showing the previous one
+
+    QImage::Format qtFormat = QImage::Format_RGB32;
+    int bytesPerPixel = 4;
+    switch (format) {
+    case RETRO_PIXEL_FORMAT_XRGB8888: qtFormat = QImage::Format_RGB32; bytesPerPixel = 4; break;
+    case RETRO_PIXEL_FORMAT_RGB565: qtFormat = QImage::Format_RGB16; bytesPerPixel = 2; break;
+    case RETRO_PIXEL_FORMAT_0RGB1555: qtFormat = QImage::Format_RGB555; bytesPerPixel = 2; break;
+    default: return;
+    }
+
+    if (m_backFrame.width() != int(width) || m_backFrame.height() != int(height)
+        || m_backFrame.format() != qtFormat)
+        m_backFrame = QImage(int(width), int(height), qtFormat);
+
+    const auto *src = static_cast<const uchar *>(data);
+    const size_t rowBytes = size_t(width) * size_t(bytesPerPixel);
+    for (unsigned y = 0; y < height; ++y) {
+        uchar *dst = m_backFrame.scanLine(int(y)); // detaches if the UI still holds this buffer
+        std::memcpy(dst, src + y * pitch, rowBytes);
+        if (format == RETRO_PIXEL_FORMAT_XRGB8888) {
+            auto *px = reinterpret_cast<uint32_t *>(dst);
+            for (unsigned x = 0; x < width; ++x)
+                px[x] |= 0xff000000u; // the X byte is undefined; Qt expects opaque alpha
+        }
+    }
+
+    {
+        std::lock_guard lock(m_frameMutex);
+        std::swap(m_frame, m_backFrame);
+        ++m_frameSerial;
+    }
+    if (!m_frameNotified.exchange(true))
+        emit frameReady();
+}
+
+size_t EmulationSession::audioBatch(const int16_t *data, size_t frames)
+{
+    if (m_audio && !m_fastForward)
+        m_audio->push(data, frames);
+    return frames;
+}
+
+int16_t EmulationSession::inputState(unsigned port, unsigned device, unsigned index, unsigned id)
+{
+    Q_UNUSED(index);
+    if ((device & RETRO_DEVICE_MASK) != RETRO_DEVICE_JOYPAD)
+        return 0;
+    if (id == RETRO_DEVICE_ID_JOYPAD_MASK)
+        return int16_t(m_input.buttons(int(port)));
+    return m_input.button(int(port), id) ? 1 : 0;
+}
+
+void EmulationSession::avInfoChanged(const retro_system_av_info &av)
+{
+    updateAspect(av);
+}
+
+void EmulationSession::coreMessage(const QString &text)
+{
+    emit message(text);
+}
+
+} // namespace gt

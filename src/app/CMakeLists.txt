@@ -21,9 +21,24 @@ qt_add_qml_module(GameTime
         qml/SidebarItem.qml
         qml/SectionLabel.qml
         qml/LibraryView.qml
+        qml/GamePage.qml
+        qml/Toast.qml
     SOURCES
         AppInfo.h
-        AppInfo.cpp)
+        AppInfo.cpp
+        CrashHandler.h
+        CrashHandler.cpp
+        GameController.h
+        GameController.cpp
+        ../video/GameView.h
+        ../video/GameView.cpp
+        ../audio/SdlAudioSink.h
+        ../audio/SdlAudioSink.cpp)
+
+target_include_directories(GameTime PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../video
+    ${CMAKE_CURRENT_SOURCE_DIR}/../audio)
 
 target_compile_definitions(GameTime PRIVATE GAMETIME_VERSION="${PROJECT_VERSION}")
 target_link_libraries(GameTime PRIVATE
@@ -31,3 +46,6 @@ target_link_libraries(GameTime PRIVATE
     Qt6::QuickControls2
     gametime_core
     SDL3::SDL3-static)
+if(WIN32)
+    target_link_libraries(GameTime PRIVATE dbghelp)
+endif()

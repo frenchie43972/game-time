@@ -1,9 +1,17 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 
 Item {
     id: root
+
+    FileDialog {
+        id: fileDialog
+        title: "Open a game"
+        nameFilters: GameController.romNameFilters
+        onAccepted: GameController.openRom(selectedFile.toString())
+    }
 
     property string systemId: "all"
     readonly property var entry: SystemCatalog.find(systemId)
@@ -110,8 +118,9 @@ Item {
                     id: addButton
                     Layout.alignment: Qt.AlignHCenter
                     Layout.topMargin: 6
-                    text: "Add ROM folder…"
-                    enabled: false
+                    text: GameController.loading ? "Starting…" : "Open game file…"
+                    enabled: GameController.coreCount > 0 && !GameController.loading
+                    onClicked: fileDialog.open()
                     font.pixelSize: 14
                     font.weight: Font.DemiBold
                     leftPadding: 20
@@ -132,9 +141,21 @@ Item {
                 }
                 Text {
                     Layout.fillWidth: true
-                    text: "Library scanning arrives in Phase 2."
+                    text: "Folder scanning arrives in Phase 2. For now, open a game file or drag one onto this window."
                     color: Theme.textMuted
                     font.pixelSize: 12
+                    wrapMode: Text.WordWrap
+                    horizontalAlignment: Text.AlignHCenter
+                }
+                Text {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 4
+                    text: GameController.coreCount > 0
+                          ? "Installed cores: " + GameController.coresSummary
+                          : "No cores found. Put core DLLs (e.g. mesen_libretro.dll) in a “cores” folder next to GameTime.exe."
+                    color: GameController.coreCount > 0 ? Theme.textMuted : Theme.accent
+                    font.pixelSize: 12
+                    wrapMode: Text.WordWrap
                     horizontalAlignment: Text.AlignHCenter
                 }
             }

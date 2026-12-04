@@ -1,4 +1,7 @@
+#include "CrashHandler.h"
+#include "GameController.h"
 #include "core/LibretroCore.h"
+#include "core/Paths.h"
 
 #include <QCommandLineParser>
 #include <QFont>
@@ -81,15 +84,39 @@ int main(int argc, char *argv[])
         QStringLiteral("probe-core"),
         QStringLiteral("Load a libretro core DLL, print its info, and exit."),
         QStringLiteral("dll"));
-    parser.addOption(probeOption);
+    const QCommandLineOption coreOption(
+        QStringLiteral("core"),
+        QStringLiteral("Use this core DLL for every game instead of picking one by file type."),
+        QStringLiteral("dll"));
+    const QCommandLineOption coresDirOption(
+        QStringLiteral("cores-dir"),
+        QStringLiteral("Look for core DLLs in this folder first."),
+        QStringLiteral("dir"));
+    const QCommandLineOption dataDirOption(
+        QStringLiteral("data-dir"),
+        QStringLiteral("Keep saves, states, and BIOS files here (default: %APPDATA%\\GameTime)."),
+        QStringLiteral("dir"));
+    parser.addOptions({probeOption, coreOption, coresDirOption, dataDirOption});
+    parser.addPositionalArgument(QStringLiteral("game"), QStringLiteral("Game file to start right away."), QStringLiteral("[game]"));
     parser.process(app);
 
     if (parser.isSet(probeOption)) {
         attachParentConsole();
         return probeCore(parser.value(probeOption));
     }
+    if (parser.isSet(dataDirOption))
+        gt::paths::setDataRoot(parser.value(dataDirOption));
+    installCrashHandler();
 
     SdlSession sdl;
+
+    GameController controller(nullptr); // destroyed before SDL shuts down
+    QStringList coreDirs = gt::CoreRegistry::defaultSearchDirs();
+    if (parser.isSet(coresDirOption))
+        coreDirs.prepend(parser.value(coresDirOption));
+    controller.scanCores(coreDirs);
+    if (parser.isSet(coreOption))
+        controller.setCoreOverride(parser.value(coreOption));
 
     QQuickStyle::setStyle(QStringLiteral("Basic"));
     QQmlApplicationEngine engine;
@@ -97,6 +124,9 @@ int main(int argc, char *argv[])
         &engine, &QQmlApplicationEngine::objectCreationFailed, &app,
         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("GameTime", "Main");
+
+    if (!parser.positionalArguments().isEmpty())
+        controller.openRom(parser.positionalArguments().constFirst());
 
     return app.exec();
 }

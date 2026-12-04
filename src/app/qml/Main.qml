@@ -7,6 +7,7 @@ ApplicationWindow {
 
     // Below the breakpoint the sidebar moves into a slide-out drawer.
     readonly property bool compact: width < Theme.compactBreakpoint
+    readonly property bool inGame: GameController.running
     property string currentId: "all"
 
     width: 1280
@@ -14,17 +15,27 @@ ApplicationWindow {
     minimumWidth: 360
     minimumHeight: 480
     visible: true
-    title: "Game Time"
+    title: inGame ? GameController.title + " — Game Time" : "Game Time"
     color: Theme.bg
 
     onCompactChanged: if (!compact) drawer.close()
+    onActiveChanged: if (!active) GameController.releaseAllKeys()
+
+    Connections {
+        target: GameController
+        function onFullscreenToggleRequested() {
+            window.visibility = window.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
+        }
+    }
 
     header: TopBar {
+        visible: !window.inGame
         compact: window.compact
         onMenuRequested: drawer.open()
     }
 
     footer: Rectangle {
+        visible: !window.inGame
         implicitHeight: 26
         color: Theme.surface
         Rectangle { width: parent.width; height: 1; color: Theme.border }
@@ -32,8 +43,9 @@ ApplicationWindow {
             anchors.verticalCenter: parent.verticalCenter
             anchors.left: parent.left
             anchors.leftMargin: 12
-            text: "v%1  ·  Qt %2  ·  SDL %3  ·  No cores loaded"
+            text: "v%1  ·  Qt %2  ·  SDL %3  ·  %4"
                   .arg(AppInfo.version).arg(AppInfo.qtVersion).arg(AppInfo.sdlVersion)
+                  .arg(GameController.coreCount === 1 ? "1 core" : GameController.coreCount + " cores")
             color: Theme.textMuted
             font.pixelSize: 11
         }
@@ -42,6 +54,7 @@ ApplicationWindow {
     RowLayout {
         anchors.fill: parent
         spacing: 0
+        visible: !window.inGame
 
         Sidebar {
             visible: !window.compact
@@ -58,11 +71,33 @@ ApplicationWindow {
         }
     }
 
+    Loader {
+        anchors.fill: parent
+        active: window.inGame
+        sourceComponent: GamePage {}
+    }
+
+    // Drop a game file anywhere on the window to play it.
+    DropArea {
+        anchors.fill: parent
+        keys: ["text/uri-list"]
+        onDropped: drop => {
+            if (drop.hasUrls && drop.urls.length > 0)
+                GameController.openRom(drop.urls[0].toString())
+        }
+    }
+
+    Toast {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 16
+        z: 100
+    }
+
     Drawer {
         id: drawer
         width: Math.min(300, window.width * 0.85)
         height: window.height
-        interactive: window.compact
+        interactive: window.compact && !window.inGame
         background: Rectangle { color: Theme.surface }
 
         Sidebar {

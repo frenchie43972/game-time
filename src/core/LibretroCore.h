@@ -1,10 +1,14 @@
 #pragma once
 
+#include <QByteArray>
 #include <QLibrary>
+#include <QMap>
 #include <QString>
 #include <QStringList>
 
 #include <libretro.h>
+
+#include <cstdint>
 
 namespace gt {
 
@@ -18,10 +22,30 @@ struct CoreInfo {
     unsigned apiVersion = 0;
 };
 
-// Loads one libretro core DLL and resolves its entry points.
+// What a running core needs from the frontend. All calls arrive on the thread
+// that calls LibretroCore::run() (the emulation thread).
+class CoreFrontend {
+public:
+    virtual ~CoreFrontend() = default;
+
+    // data == nullptr means "repeat the previous frame".
+    virtual void videoFrame(const void *data, unsigned width, unsigned height, size_t pitch,
+                            retro_pixel_format format) = 0;
+    // Interleaved stereo int16. Returns the number of frames consumed.
+    virtual size_t audioBatch(const int16_t *data, size_t frames) = 0;
+    virtual void inputPoll() = 0;
+    virtual int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id) = 0;
+
+    virtual void avInfoChanged(const retro_system_av_info &) {}
+    virtual void coreMessage(const QString &) {}
+    virtual bool fastForwarding() const { return false; }
+};
+
+// Hosts one libretro core DLL.
 //
-// Phase 0: load, validate, and read core info.
-// Phase 1 adds: callbacks, retro_init, loading a game, and running frames.
+// Lifecycle: load() -> initialize() -> loadGame() -> run()... -> unload().
+// libretro callbacks carry no user pointer, so only one core can be active
+// (initialized) per process at a time — that matches how the app works.
 class LibretroCore {
 public:
     LibretroCore() = default;
@@ -30,15 +54,36 @@ public:
     LibretroCore(const LibretroCore &) = delete;
     LibretroCore &operator=(const LibretroCore &) = delete;
 
-    // Returns false and sets errorString() if the file can't be loaded,
-    // is missing required functions, or targets a different API version.
+    // Loads the DLL, checks every entry point and the API version, reads CoreInfo.
     bool load(const QString &dllPath);
+    // Unloads the game (if any), deinitializes the core, and frees the DLL.
     void unload();
 
+    // Connects callbacks and calls retro_init(). Directories are where the core
+    // looks for BIOS files and may write its own save files.
+    bool initialize(CoreFrontend *frontend, const QString &systemDir, const QString &saveDir);
+    bool loadGame(const QString &romPath);
+
+    void run();
+    void reset();
+
+    // Empty if the core doesn't support save states.
+    QByteArray serialize();
+    bool unserialize(const QByteArray &state);
+
+    void *memoryData(unsigned id);
+    size_t memorySize(unsigned id);
+
     bool isLoaded() const { return m_lib.isLoaded(); }
+    bool isGameLoaded() const { return m_gameLoaded; }
     QString path() const { return m_lib.fileName(); }
     QString errorString() const { return m_error; }
     const CoreInfo &info() const { return m_info; }
+    const retro_system_av_info &avInfo() const { return m_av; }
+    retro_pixel_format pixelFormat() const { return m_pixelFormat; }
+
+    // Current value of a core option, e.g. variable("mesen_aspect_ratio").
+    QByteArray variable(const QByteArray &key) const { return m_variables.value(key); }
 
 private:
     // One pointer per libretro entry point, named without the "retro_" prefix.
@@ -72,11 +117,35 @@ private:
 
     bool resolveSymbols();
     bool fail(const QString &message);
+    bool environment(unsigned cmd, void *data);
+    void makeActive();
+
+    // C callbacks handed to the core; they forward to the active instance.
+    static bool RETRO_CALLCONV envCallback(unsigned cmd, void *data);
+    static void RETRO_CALLCONV videoCallback(const void *data, unsigned w, unsigned h, size_t pitch);
+    static void RETRO_CALLCONV audioSampleCallback(int16_t left, int16_t right);
+    static size_t RETRO_CALLCONV audioBatchCallback(const int16_t *data, size_t frames);
+    static void RETRO_CALLCONV inputPollCallback();
+    static int16_t RETRO_CALLCONV inputStateCallback(unsigned port, unsigned device, unsigned index,
+                                                     unsigned id);
+    static void RETRO_CALLCONV logCallback(enum retro_log_level level, const char *fmt, ...);
 
     QLibrary m_lib;
     Api m_api;
     CoreInfo m_info;
     QString m_error;
+
+    CoreFrontend *m_frontend = nullptr;
+    bool m_initialized = false;
+    bool m_gameLoaded = false;
+    retro_system_av_info m_av{};
+    retro_pixel_format m_pixelFormat = RETRO_PIXEL_FORMAT_0RGB1555; // libretro default
+    QByteArray m_systemDir;
+    QByteArray m_saveDir;
+    QByteArray m_gamePath;
+    QByteArray m_gameData;
+    QMap<QByteArray, QByteArray> m_variables;
+    bool m_variablesDirty = false;
 };
 
 } // namespace gt

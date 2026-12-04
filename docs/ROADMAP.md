@@ -11,12 +11,15 @@ Each phase ends with something playable.
 - [x] Unit tests with a dummy core
 
 ## Phase 1: First game running (NES)
-- [ ] libretro core host: load the DLL, load a game, run frames
-- [ ] Video: frame buffer to Qt Quick texture, integer scaling, full screen
-- [ ] Audio: SDL3 output with rate control
-- [ ] Input: keyboard mapping, hotkeys
-- [ ] Battery saves, plus save states with 10 slots and thumbnails
-- [ ] Fast-forward
+- [x] libretro core host: environment callbacks, core options, load a game, run frames on an emulation thread
+- [x] Video: frame buffer to Qt Quick texture, integer / fit / stretch scaling, full screen
+- [x] Audio: SDL3 output with rate control
+- [x] Input: keyboard mapping, hotkeys
+- [x] Battery saves, plus save states with 10 slots and thumbnails
+- [x] Fast-forward
+- [x] Open games via file dialog, drag and drop, or command line
+- [x] Verified with a real NES game (The Legend of Zelda): picture, controls, hotkeys, save states, battery save
+- [x] Sound confirmed by ear
 
 ## Phase 2: Library and interface
 - [ ] Add ROM folders, scan, hash, and match against No-Intro DATs

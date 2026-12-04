@@ -1,0 +1,119 @@
+#pragma once
+
+#include "core/AudioSink.h"
+#include "core/InputState.h"
+#include "core/LibretroCore.h"
+
+#include <QImage>
+#include <QObject>
+#include <QString>
+
+#include <atomic>
+#include <condition_variable>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+namespace gt {
+
+// Runs one game on a dedicated emulation thread.
+//
+// Every call into the core (load, run, save state, unload) happens on that
+// thread. Public methods are called from the UI thread and are thread-safe;
+// signals are delivered to the UI thread.
+class EmulationSession : public QObject, private CoreFrontend {
+    Q_OBJECT
+
+public:
+    static constexpr int kFastForwardSpeed = 4; // frames per tick while fast-forwarding
+    static constexpr int kStateSlots = 10;
+
+    explicit EmulationSession(QObject *parent = nullptr);
+    ~EmulationSession() override;
+
+    // Starts the emulation thread. Emits started() or failed().
+    void start(const QString &corePath, const QString &romPath, AudioSink *audio);
+    // Saves battery RAM, unloads the core, and joins the thread. Blocking.
+    void stop();
+    bool isRunning() const { return m_running.load(); }
+
+    void setPaused(bool paused);
+    bool isPaused() const { return m_paused.load(); }
+    void setFastForward(bool enabled);
+    bool isFastForward() const { return m_fastForward.load(); }
+
+    void reset();
+    void saveState(int slot);
+    void loadState(int slot);
+
+    InputState &input() { return m_input; }
+
+    // Copies the latest frame into `out` if it's newer than `serial`.
+    bool takeFrame(QImage &out, quint64 &serial);
+    QImage currentFrame() const;
+    // Display aspect ratio (width / height) the core asked for.
+    double aspectRatio() const;
+
+    // Valid after started().
+    QString coreName() const { return m_coreName; }
+    QString gameName() const { return m_gameName; }
+    QString statePath(int slot) const;
+    QString sramPath() const;
+
+signals:
+    void started();
+    void failed(const QString &error);
+    void stopped();
+    void frameReady();
+    void message(const QString &text);
+
+private:
+    void threadMain(QString corePath, QString romPath);
+    void post(std::function<void()> fn);
+    void drainCommands();
+    void loadSram();
+    void saveSram(bool force);
+    void updateAspect(const retro_system_av_info &av);
+
+    // CoreFrontend (emulation thread)
+    void videoFrame(const void *data, unsigned width, unsigned height, size_t pitch,
+                    retro_pixel_format format) override;
+    size_t audioBatch(const int16_t *data, size_t frames) override;
+    void inputPoll() override {}
+    int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id) override;
+    void avInfoChanged(const retro_system_av_info &av) override;
+    void coreMessage(const QString &text) override;
+    bool fastForwarding() const override { return m_fastForward.load(); }
+
+    std::thread m_thread;
+    std::atomic<bool> m_running{false};
+    std::atomic<bool> m_stopRequested{false};
+    std::atomic<bool> m_paused{false};
+    std::atomic<bool> m_fastForward{false};
+
+    std::mutex m_commandMutex;
+    std::condition_variable m_commandCv;
+    std::deque<std::function<void()>> m_commands;
+
+    mutable std::mutex m_frameMutex;
+    QImage m_frame;            // latest complete frame (shared with UI)
+    quint64 m_frameSerial = 0;
+    double m_aspect = 4.0 / 3.0;
+    std::atomic<bool> m_frameNotified{false};
+
+    // Emulation thread only
+    std::unique_ptr<LibretroCore> m_core;
+    QImage m_backFrame;
+    AudioSink *m_audio = nullptr;
+    QByteArray m_lastSram;
+    InputState m_input;
+
+    // Set before started() is emitted; read-only afterwards.
+    QString m_coreName;
+    QString m_gameName;
+};
+
+} // namespace gt
