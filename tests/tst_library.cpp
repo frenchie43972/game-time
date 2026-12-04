@@ -1,3 +1,4 @@
+#include "library/Archive.h"
 #include "library/Bios.h"
 #include "library/BoxArtCache.h"
 #include "library/DatFile.h"
@@ -8,6 +9,7 @@
 #include "library/Systems.h"
 
 #include <QBuffer>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -20,6 +22,14 @@ QByteArray nesRom(char fill, int prgBytes = 1024)
     rom.append(QByteArray(12, '\0')); // rest of the 16-byte iNES header
     rom.append(QByteArray(prgBytes, fill));
     return rom;
+}
+
+// Packs files from srcDir into a .zip or .7z (format picked from the suffix) with Windows' tar.
+bool makeArchive(const QString &archive, const QString &srcDir, const QStringList &files)
+{
+    QProcess tar;
+    tar.start(gt::tarExecutable(), QStringList{"-a", "-cf", archive, "-C", srcDir} + files);
+    return tar.waitForFinished(30000) && tar.exitCode() == 0;
 }
 
 quint32 crcOf(const QByteArray &data)
@@ -238,6 +248,31 @@ private slots:
         QVERIFY(dat.findBySerial("") == nullptr);
         QCOMPARE(dat.findByRomName("MSLUG")->name, QStringLiteral("Metal Slug - Super Vehicle-001"));
         QCOMPARE(dat.findByName("crash bandicoot (usa)")->region, QStringLiteral("USA"));
+    }
+
+    void datLooseNameLookup()
+    {
+        QByteArray text;
+        for (const char *name : {"Final Fantasy VII (USA) (Disc 1)", "Final Fantasy VII (USA) (Disc 2)",
+                                 "Final Fantasy VII (Europe) (Disc 2)", "Final Fantasy VII (Japan) (Disc 2)",
+                                 "Legend of Zelda, The (USA)", "Legend of Zelda, The (USA) (Beta)",
+                                 "Legend of Zelda, The (Europe)"}) {
+            const QByteArray region = QByteArray(name).contains("USA") ? "USA" : QByteArray(name).contains("Japan") ? "Japan" : "Europe";
+            text += "game (\n\tname \"" + QByteArray(name) + "\"\n\tregion \"" + region + "\"\n\trom ( name \"x\" crc 1 )\n)\n";
+        }
+        QBuffer buffer(&text);
+        QVERIFY(buffer.open(QIODevice::ReadOnly));
+        gt::DatFile dat;
+        QVERIFY(dat.parse(buffer));
+        QCOMPARE(gt::DatFile::looseKey("Final Fantasy VII (USA) (Disc 2)"), QStringLiteral("finalfantasyvii#2"));
+        QVERIFY(dat.findByLooseName("Final Fantasy VII (Disc 2)"));
+        QCOMPARE(dat.findByLooseName("Final Fantasy VII (Disc 2)")->name, QStringLiteral("Final Fantasy VII (USA) (Disc 2)"));
+        QCOMPARE(dat.findByLooseName("Final Fantasy VII (Disc 2)", "Japan")->name, QStringLiteral("Final Fantasy VII (Japan) (Disc 2)"));
+        QCOMPARE(dat.findByLooseName("Final Fantasy VII (Disc 1)")->name, QStringLiteral("Final Fantasy VII (USA) (Disc 1)"));
+        QVERIFY(!dat.findByLooseName("Final Fantasy VII (Disc 3)"));
+        QCOMPARE(dat.findByLooseName("Legend of Zelda, The (U) [b1]", "USA")->name, QStringLiteral("Legend of Zelda, The (USA)"));
+        QCOMPARE(dat.findByLooseName("Zelda (E)", "Europe"), nullptr);
+        QCOMPARE(dat.findByLooseName("The Legend of Zelda (E) [!]", "Europe")->name, QStringLiteral("Legend of Zelda, The (Europe)"));
     }
 
     // --- Discs ---
@@ -466,6 +501,109 @@ private slots:
         QCOMPARE(bySystem["segacd"].databaseName, QStringLiteral("3 Ninjas Kick Back (USA)"));
         QCOMPARE(bySystem["neogeo"].title, QStringLiteral("Metal Slug - Super Vehicle-001"));
         QCOMPARE(bySystem["genesis"].title, QStringLiteral("Sonic"));
+    }
+
+    void archivesListInspectAndUnpack()
+    {
+        QTemporaryDir dir;
+        const QByteArray rom = nesRom('Z', 4096);
+        writeFile(dir.filePath("src/Zelda (USA).nes"), rom);
+        writeFile(dir.filePath("src/readme.txt"), "hi");
+        writeFile(dir.filePath("disc/Crash.bin"), psxImage("SCUS_949.00;1"));
+        writeFile(dir.filePath("disc/Crash.cue"), "FILE \"Crash.bin\" BINARY\n  TRACK 01 MODE2/2352\n");
+        const QString zip = dir.filePath("Zelda.zip");
+        const QString sevenZ = dir.filePath("Zelda.7z");
+        const QString discZ = dir.filePath("Crash.7z");
+        QVERIFY(makeArchive(zip, dir.filePath("src"), {"Zelda (USA).nes", "readme.txt"}));
+        QVERIFY(makeArchive(sevenZ, dir.filePath("src"), {"Zelda (USA).nes"}));
+        QVERIFY(makeArchive(discZ, dir.filePath("disc"), {"Crash.cue", "Crash.bin"}));
+
+        // Zip: listed from the central directory, CRC included.
+        const auto entries = gt::listArchive(zip);
+        QCOMPARE(entries.size(), 2);
+        const auto nes = std::find_if(entries.begin(), entries.end(), [](const auto &e) { return e.name.endsWith(".nes"); });
+        QVERIFY(nes != entries.end());
+        QVERIFY(nes->hasCrc);
+        QCOMPARE(nes->crc, crcOf(rom));
+        QCOMPARE(nes->size, qint64(rom.size()));
+
+        // 7z: listed through tar, no CRC.
+        const auto entries7 = gt::listArchive(sevenZ);
+        QCOMPARE(entries7.size(), 1);
+        QCOMPARE(entries7[0].name, QStringLiteral("Zelda (USA).nes"));
+        QCOMPARE(entries7[0].size, qint64(rom.size()));
+        QCOMPARE(gt::readArchiveMember(sevenZ, entries7[0].name, 4), nesRom(0).left(4));
+
+        const gt::ArchiveGame cart = gt::inspectArchive(zip);
+        QCOMPARE(cart.system, QStringLiteral("nes"));
+        QCOMPARE(cart.member, QStringLiteral("Zelda (USA).nes"));
+        QCOMPARE(cart.crc, crcOf(rom));
+
+        // A disc in a 7z: probed from the start of its track without unpacking it all.
+        const gt::ArchiveGame disc = gt::inspectArchive(discZ);
+        QCOMPARE(disc.system, QStringLiteral("psx"));
+        QCOMPARE(disc.serial, QStringLiteral("SCUS-94900"));
+        QCOMPARE(disc.member, QStringLiteral("Crash.cue"));
+
+        // Unpacking: cached by archive, and the cue is what gets started.
+        const QString cache = dir.filePath("cache");
+        const QString unpacked = gt::unpackToCache(discZ, cache);
+        QVERIFY(!unpacked.isEmpty());
+        QCOMPARE(QFileInfo(gt::pickGameFile(unpacked)).fileName(), QStringLiteral("Crash.cue"));
+        QCOMPARE(gt::unpackToCache(discZ, cache), unpacked); // reused
+        QCOMPARE(QFileInfo(gt::pickGameFile(gt::unpackToCache(zip, cache), cart.member)).fileName(),
+                 QStringLiteral("Zelda (USA).nes"));
+
+        // An N64 ROM with a ".rom" extension is recognized by its header.
+        QByteArray n64 = QByteArray::fromHex("80371240");
+        n64.append(QByteArray(2 * 1024 * 1024, 'N'));
+        writeFile(dir.filePath("n64/Harvest Moon 64.rom"), n64);
+        writeFile(dir.filePath("n64/readme.html"), "hi");
+        const QString n64Zip = dir.filePath("Harvest_Moon_64.zip");
+        QVERIFY(makeArchive(n64Zip, dir.filePath("n64"), {"Harvest Moon 64.rom", "readme.html"}));
+        const gt::ArchiveGame odd = gt::inspectArchive(n64Zip);
+        QCOMPARE(odd.system, QStringLiteral("n64"));
+        QCOMPARE(odd.member, QStringLiteral("Harvest Moon 64.rom"));
+        QVERIFY(odd.hasCrc);
+    }
+
+    void scannerReadsArchives()
+    {
+        QTemporaryDir dir;
+        const QString roms = dir.filePath("roms");
+        const QString dats = dir.filePath("dats");
+        const QByteArray mario = QByteArray(8192, 'M');
+        writeFile(dir.filePath("src/Super Mario 64 (USA).z64"), mario);
+        writeFile(dir.filePath("src/readme.html"), "<html/>");
+        QDir().mkpath(roms);
+        QVERIFY(makeArchive(roms + "/Super_Mario_64.zip", dir.filePath("src"), {"Super Mario 64 (USA).z64", "readme.html"}));
+        writeFile(dir.filePath("src2/Unknown Game.z64"), QByteArray(4096, 'U'));
+        QVERIFY(makeArchive(roms + "/Unknown_Game.7z", dir.filePath("src2"), {"Unknown Game.z64"}));
+        writeFile(dir.filePath("src3/notes.txt"), "no game here");
+        QVERIFY(makeArchive(roms + "/notes.zip", dir.filePath("src3"), {"notes.txt"}));
+        writeFile(dats + "/" + gt::LibraryScanner::datFileName(gt::systemById("n64")->databaseName),
+                  "game (\n\tname \"Super Mario 64 (USA)\"\n\tregion \"USA\"\n\trom ( name \"Super Mario 64 (USA).z64\" crc "
+                      + hex(crcOf(mario)).toLatin1() + " )\n)\n");
+
+        const QString dbFile = dir.filePath("lib.db");
+        gt::LibraryDb db(QStringLiteral("test-archives"));
+        QVERIFY(db.open(dbFile));
+        db.addFolder(roms);
+        gt::LibraryScanner scanner(dbFile, dats);
+        QSignalSpy finished(&scanner, &gt::LibraryScanner::finished);
+        scanner.start(db.folders());
+        QVERIFY(finished.wait(20000));
+        const auto result = finished.takeFirst().at(0).value<gt::LibraryScanner::Result>();
+        QCOMPARE(result.added, 2);
+        QCOMPARE(result.identified, 1);
+        QHash<QString, gt::GameRecord> byTitle;
+        for (const auto &g : db.games())
+            byTitle.insert(g.title, g);
+        QVERIFY(byTitle.contains("Super Mario 64"));
+        QCOMPARE(byTitle["Super Mario 64"].system, QStringLiteral("n64"));
+        QCOMPARE(byTitle["Super Mario 64"].crc, hex(crcOf(mario)));
+        QVERIFY(byTitle["Super Mario 64"].path.endsWith("Super_Mario_64.zip"));
+        QVERIFY(byTitle.contains("Unknown Game"));
     }
 
     void scannerKeepsGamesOfMissingFolder()

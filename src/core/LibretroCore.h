@@ -45,6 +45,17 @@ public:
     virtual int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id) = 0;
 
     virtual void avInfoChanged(const retro_system_av_info &) {}
+
+    // GPU rendering (RETRO_ENVIRONMENT_SET_HW_RENDER). A frontend that returns
+    // true from hwRenderSupported() gets hwCreate() once the game is loaded and
+    // hwDestroy() when it's unloaded; videoFrame() then receives
+    // RETRO_HW_FRAME_BUFFER_VALID as data when the core drew into hwFramebuffer().
+    virtual bool hwRenderSupported(const retro_hw_render_callback &) { return false; }
+    virtual bool hwCreate(const retro_hw_render_callback &, unsigned, unsigned, QString *) { return false; }
+    virtual void hwMakeCurrent() {}
+    virtual void hwDestroy() {}
+    virtual uintptr_t hwFramebuffer() { return 0; }
+    virtual retro_proc_address_t hwProcAddress(const char *) { return nullptr; }
     virtual void coreMessage(const QString &) {}
     virtual bool fastForwarding() const { return false; }
 };
@@ -94,6 +105,7 @@ public:
 
     bool isLoaded() const { return m_lib.isLoaded(); }
     bool isGameLoaded() const { return m_gameLoaded; }
+    bool usesHardwareRendering() const { return m_hwEnabled; }
     QString path() const { return m_lib.fileName(); }
     QString errorString() const { return m_error; }
     const CoreInfo &info() const { return m_info; }
@@ -153,6 +165,8 @@ private:
     static int16_t RETRO_CALLCONV inputStateCallback(unsigned port, unsigned device, unsigned index,
                                                      unsigned id);
     static void RETRO_CALLCONV logCallback(enum retro_log_level level, const char *fmt, ...);
+    static uintptr_t RETRO_CALLCONV hwFramebufferCallback();
+    static retro_proc_address_t RETRO_CALLCONV hwProcAddressCallback(const char *symbol);
 
     QLibrary m_lib;
     Api m_api;
@@ -173,6 +187,8 @@ private:
     QList<CoreOption> m_options; // declarations (value unused here)
     QMap<QByteArray, QByteArray> m_variableOverrides;
     retro_disk_control_ext_callback m_disk{};
+    retro_hw_render_callback m_hw{};
+    bool m_hwEnabled = false;
 };
 
 } // namespace gt

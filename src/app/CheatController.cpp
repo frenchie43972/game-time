@@ -1,11 +1,13 @@
 #include "CheatController.h"
 
 #include "GameController.h"
+#include "cheats/CheatLibrary.h"
 #include "cheats/CheatRuntime.h"
 #include "cheats/CheatStore.h"
 #include "cheats/ChtFile.h"
 #include "core/EmulationSession.h"
 #include "core/Paths.h"
+#include "library/Systems.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -48,6 +50,7 @@ void CheatController::onGameStarted()
     ++m_generation;
     m_storePath = gt::cheatstore::pathFor(m_session->coreName(), m_session->gameName());
     m_cheats = gt::cheatstore::load(m_storePath);
+    const bool firstRun = !QFileInfo::exists(m_storePath);
     m_search.clear();
     m_searchBusy = false;
     m_ramSize = -1;
@@ -61,6 +64,37 @@ void CheatController::onGameStarted()
     const auto enabled = std::count_if(m_cheats.cbegin(), m_cheats.cend(), [](const gt::Cheat &c) { return c.enabled; });
     if (enabled > 0)
         emit message(enabled == 1 ? QStringLiteral("1 cheat on") : QStringLiteral("%1 cheats on").arg(enabled));
+    else if (firstRun)
+        loadFromLibrary();
+}
+
+QString CheatController::cheatFolderFor(const QString &systemId)
+{
+    if (systemId == u"neogeo")
+        return QStringLiteral("FBNeo - Arcade Games"); // arcade cheats are filed under the core
+    const gt::SystemInfo *system = gt::systemById(systemId);
+    return system ? system->databaseName : QString();
+}
+
+// First time a game starts: copy its cheats from the cheat library, all off.
+void CheatController::loadFromLibrary()
+{
+    GameController *game = GameController::instance();
+    if (!game || !gt::cheatlibrary::isInstalled())
+        return;
+    const QString file = gt::cheatlibrary::findChtFile(gt::cheatlibrary::libraryDir(), cheatFolderFor(game->systemId()),
+                                                       game->databaseName(), m_session->gameName());
+    if (file.isEmpty())
+        return;
+    QList<gt::Cheat> found = gt::readChtFile(file);
+    for (gt::Cheat &c : found)
+        c.enabled = false;
+    if (found.isEmpty())
+        return;
+    m_cheats = found;
+    gt::cheatstore::save(m_storePath, m_cheats);
+    emit cheatsChanged();
+    emit message(QStringLiteral("%1 cheats found for this game. Press F9 to turn them on.").arg(found.size()));
 }
 
 void CheatController::onGameStopped()

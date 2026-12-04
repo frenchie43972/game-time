@@ -42,7 +42,7 @@ Each phase ends with something playable.
 - [x] Verified with free test ROMs and homebrew: SNES (240p Test Suite), Master System (Bloktris), Game Gear (Swabby); Sega CD and TurboGrafx-CD 240p discs (cue + iso + wav tracks) detected and filed correctly, and they ask for their BIOS
 - [ ] Not yet verified running: Sega CD and TurboGrafx-CD (need BIOS dumps), Neo Geo (needs `neogeo.zip`)
 - [ ] CHD images: always filed under PS1 (they're compressed, so they can't be inspected yet)
-- [ ] Zipped cartridge ROMs (only Neo Geo zips are read for now)
+- [x] Games in `.zip` and `.7z` files (done in Phase 7): listed and identified without unpacking (zip CRCs from the central directory; discs probed from their first 4 MB, with the serial taken from the boot file's name when SYSTEM.CNF lies further in), unpacked to a cache when played
 
 ## Phase 4: Cheats
 - [x] In-game cheat menu (F9, pauses the game): add, edit, turn on/off, delete. Codes go to the core through `retro_cheat_set` (one index per `+` part), so whatever the core decodes works: Game Genie, GameShark, Action Replay, raw
@@ -52,7 +52,7 @@ Each phase ends with something playable.
 - [x] Verified with the real Genesis Plus GX core and Sonic the Hedgehog: a Game Genie code made it start with 9 lives (HUD showed it); a memory search over the live game kept the lives byte, and a RAM cheat held it at the new value
 - [ ] Not yet verified by hand in the running app: clicking through the cheat menu and memory search UI (the page loads without QML errors; the same code paths were driven from a test harness)
 - [ ] Sonic 1 (and other games that checksum their ROM) show a red screen if a Game Genie code is on at boot: turn it on after the title screen or add the game's checksum-skip code. Could be automated later
-- [ ] Download `.cht` files from libretro-database by the game's No-Intro name
+- [x] libretro's cheat collection downloads with the game databases; a game's cheats load (all off) the first time it starts, matched by database name, then by title and region. Verified: Super Mario 64 loaded ~1,750 cheats and "Giant Mario" took effect
 
 ## Phase 5: Polish
 - [ ] Optional gamepad support with remapping UI (SDL3): hot-plug, two players, left stick as D-pad, hotkeys with Back held, pads drive the menus; press-to-bind remapping for keyboard and pad in Settings → Controls, saved to settings.ini. Unit tested (bindings, conflicts, persistence, keyboard + pad mixing); not yet checked in the running app or with a real pad
@@ -69,7 +69,14 @@ Each phase ends with something playable.
 - [ ] Verified on a clean setup (nothing borrowed from the dev machine)
 
 ## Phase 7: N64 and extras
-- [ ] OpenGL hardware rendering path, then Mupen64Plus-Next
+- [x] OpenGL hardware rendering (`SET_HW_RENDER`): an offscreen OpenGL context and framebuffer on the emulation thread; frames are read back into the normal picture path, so filters, rewind and states work unchanged
+- [x] Mupen64Plus-Next for N64, from `.z64` / `.n64` / `.v64` or zipped. A pad's analog sticks pass straight through; on the keyboard the arrow keys push the stick and I / J / K / L are the C buttons (remappable)
+- [x] Verified with Super Mario 64 from a zip: boots, walks with the arrow keys, C buttons move the camera, save / load state, rewind (retried until the core can save a state), and a GameShark cheat
+- [x] Library fixes found on the real collection: multi-disc titles keep "(Disc N)"; loose title matching for GoodTools-named and multi-disc games (3,179 of 4,100 games identified, up from 1,999)
+- [x] `scripts/check-roms.ps1` + `romcheck`: runs every game in a folder headless and lists the ones that don't start. Genesis collection: 721 of 723 show a picture; the two that don't are the Sega Channel cartridge and an unlicensed bootleg
+- [x] Whole N64 collection checked with `romcheck` (OpenGL and zips supported): all 47 games start and show a picture (Pokémon Stadium 2 after a long black intro). N64 ROMs with odd extensions (`.rom`) inside archives are recognized by their header. All 47 are identified and all 47 have cheats
+- [x] Cheat coverage across the library (`cheatcoverage` tool): Genesis 690 / 723, NES 818 / 1,090, TurboGrafx-16 1,130 / 2,232, PS1 5 / 5, N64 47 / 47. Cheat files with alternate titles (`A _ B`) and GoodTools-style file names now match; most of the rest have no cheats in libretro's collection
+- [ ] Only Super Mario 64 played by hand; the rest of N64 is checked headless. Rumble / Transfer Pak only via the core options menu; gamepad analog input not yet tried with a real pad
 - [ ] Run-ahead
 - [ ] RetroAchievements (rcheevos)
 - [ ] ROM hack auto-patching (IPS/BPS/UPS)

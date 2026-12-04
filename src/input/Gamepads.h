@@ -34,6 +34,8 @@ public:
 signals:
     // control is a gt::PadControl.
     void controlChanged(int pad, int control, bool down);
+    // Raw stick position. stick: 0 left, 1 right; axis: 0 x, 1 y (down is positive).
+    void axisChanged(int pad, int stick, int axis, int value);
     void padsChanged();
 
 private:

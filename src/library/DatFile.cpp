@@ -27,6 +27,7 @@ bool DatFile::parse(QIODevice &device)
     m_bySerial.clear();
     m_byRomName.clear();
     m_byName.clear();
+    m_byLooseName.clear();
 
     bool inGame = false;
     DatEntry current;
@@ -40,6 +41,7 @@ bool DatFile::parse(QIODevice &device)
         const qsizetype index = m_entries.size();
         m_entries.append(current);
         m_byName.insert(current.name.toLower(), index);
+        m_byLooseName.insert(looseKey(current.name), index);
         for (const quint32 crc : std::as_const(crcs))
             m_byCrc.insert(crc, index); // first game listing a CRC wins (see insert order below)
         for (const QString &serial : std::as_const(serials))
@@ -125,6 +127,50 @@ const DatEntry *DatFile::findByRomName(const QString &baseName) const
 const DatEntry *DatFile::findByName(const QString &name) const
 {
     return at(m_byName, name.toLower());
+}
+
+const DatEntry *DatFile::findByLooseName(const QString &name, const QString &preferredRegion) const
+{
+    const QString key = looseKey(name);
+    if (key.isEmpty() || key.startsWith(u'#'))
+        return nullptr;
+    const DatEntry *best = nullptr;
+    int bestScore = -1;
+    for (auto it = m_byLooseName.constFind(key); it != m_byLooseName.cend() && it.key() == key; ++it) {
+        const DatEntry &e = m_entries[*it];
+        const QString lower = e.name.toLower();
+        int score = 10;
+        if (!preferredRegion.isEmpty() && e.region.contains(preferredRegion))
+            score += 20;
+        else if (e.region.contains(u"USA"))
+            score += 10;
+        if (lower.contains(u"(beta") || lower.contains(u"(proto") || lower.contains(u"(demo") || lower.contains(u"(sample"))
+            score -= 8;
+        if (score > bestScore || (score == bestScore && best && e.name.size() < best->name.size())) {
+            best = &e;
+            bestScore = score;
+        }
+    }
+    return best;
+}
+
+// "Legend of Zelda, The - Ocarina of Time (USA) (Disc 2) [!]" -> "legendofzeldaocarinaoftime#2"
+QString DatFile::looseKey(const QString &name)
+{
+    static const QRegularExpression disc(QStringLiteral("\\((?:Disc|CD)\\s*(\\d+)"), QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression tags(QStringLiteral("\\([^)]*\\)|\\[[^\\]]*\\]"));
+    static const QRegularExpression theWord(QStringLiteral("\\bthe\\b"), QRegularExpression::CaseInsensitiveOption);
+    QString title = name;
+    const auto d = disc.match(title);
+    title.remove(tags);
+    title.remove(theWord);
+    QString key;
+    for (const QChar c : std::as_const(title))
+        if (c.isLetterOrNumber())
+            key += c.toLower();
+    if (d.hasMatch() && d.captured(1).toInt() > 1)
+        key += u'#' + QString::number(d.captured(1).toInt());
+    return key;
 }
 
 QString DatFile::normalizeSerial(const QString &serial)

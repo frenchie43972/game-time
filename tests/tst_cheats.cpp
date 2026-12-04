@@ -1,4 +1,5 @@
 #include "cheats/Cheat.h"
+#include "cheats/CheatLibrary.h"
 #include "cheats/CheatRuntime.h"
 #include "cheats/CheatStore.h"
 #include "cheats/ChtFile.h"
@@ -159,6 +160,59 @@ private slots:
     }
 
     // --- Storage -------------------------------------------------------------------
+
+    void findsCheatFilesInLibrary()
+    {
+        using namespace gt::cheatlibrary;
+        QCOMPARE(titleKey(QStringLiteral("Legend of Zelda, The - Ocarina of Time (USA) (Rev 2)")),
+                 QStringLiteral("legendofzeldaocarinaoftime"));
+        QCOMPARE(titleKey(QStringLiteral("Legend of Zelda The - Ocarina of Time (U) (V1.2)")),
+                 QStringLiteral("legendofzeldaocarinaoftime"));
+        QCOMPARE(regionOf(QStringLiteral("Zelda (U) [!]")), QStringLiteral("USA"));
+        QCOMPARE(regionOf(QStringLiteral("Zelda (Europe) (En,Fr,De)")), QStringLiteral("Europe"));
+        QCOMPARE(regionOf(QStringLiteral("Zelda")), QString());
+
+        QTemporaryDir dir;
+        const QString sys = QStringLiteral("Nintendo - Nintendo 64");
+        for (const char *name : {"Super Mario 64 (USA).cht", "Super Mario 64 (Japan).cht", "Super Mario 64 (Europe) (Beta).cht",
+                                 "Legend of Zelda, The - Majora's Mask (Europe).cht",
+                                 "Legend of Zelda, The - Majora's Mask (USA).cht", "Wave Race 64 (Japan).cht"}) {
+            QFile f(dir.filePath(sys + "/" + name));
+            QDir().mkpath(QFileInfo(f).absolutePath());
+            QVERIFY(f.open(QIODevice::WriteOnly));
+        }
+        const auto found = [&](const QString &db, const QString &file) {
+            return QFileInfo(findChtFile(dir.path(), sys, db, file)).completeBaseName();
+        };
+        // Exact database name.
+        QCOMPARE(found("Super Mario 64 (Japan)", "x"), QStringLiteral("Super Mario 64 (Japan)"));
+        // Loose: unknown database name, file named differently; USA preferred, betas avoided.
+        QCOMPARE(found("", "Super_Mario_64"), QStringLiteral("Super Mario 64 (USA)")); // archive-style names
+        QCOMPARE(found("", "Super Mario 64"), QStringLiteral("Super Mario 64 (USA)"));
+        QCOMPARE(found("", "Legend of Zelda 2, The - Majora's Mask"), QString());
+        QCOMPARE(found("", "Legend of Zelda, The - Majora's Mask (E) [!]"),
+                 QStringLiteral("Legend of Zelda, The - Majora's Mask (Europe)"));
+        QCOMPARE(found("Wave Race 64 (USA) (Rev 1)", ""), QStringLiteral("Wave Race 64 (Japan)")); // only one there
+        QCOMPARE(found("Unknown (USA)", ""), QString());
+        QCOMPARE(findChtFile(dir.path(), QString(), "Super Mario 64 (USA)", ""), QString());
+
+        // Alternate titles: " _ " stands for a "/" in the cheat file's name.
+        QCOMPARE(titleKeys(QStringLiteral("Bare Knuckle - Ikari no Tekken _ Streets of Rage (World)")),
+                 (QStringList{"bareknuckleikarinotekkenstreetsofrage", "bareknuckleikarinotekken", "streetsofrage"}));
+        const QString gen = QStringLiteral("Sega - Mega Drive - Genesis");
+        for (const char *name : {"Bare Knuckle - Ikari no Tekken _ Streets of Rage (World).cht", "Streets of Rage 2 (USA).cht",
+                                 "John Madden Football '93 (USA, Europe).cht"}) {
+            QFile f(dir.filePath(gen + "/" + name));
+            QDir().mkpath(QFileInfo(f).absolutePath());
+            QVERIFY(f.open(QIODevice::WriteOnly));
+        }
+        QCOMPARE(QFileInfo(findChtFile(dir.path(), gen, "Streets of Rage (World) (En,Ja) (Rev A)", "")).completeBaseName(),
+                 QStringLiteral("Bare Knuckle - Ikari no Tekken _ Streets of Rage (World)"));
+        // The file name is tried when the database name doesn't match.
+        QCOMPARE(QFileInfo(findChtFile(dir.path(), gen, "Madden NFL '93 (USA)", "John Madden Football '93 (UE) [!]"))
+                     .completeBaseName(),
+                 QStringLiteral("John Madden Football '93 (USA, Europe)"));
+    }
 
     void storesCheatsPerGame()
     {

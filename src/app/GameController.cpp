@@ -7,11 +7,13 @@
 #include <QUrl>
 
 #include "core/Paths.h"
+#include "library/Archive.h"
 #include "library/Bios.h"
 #include "library/DiscProbe.h"
 #include "library/Systems.h"
 
 #include <algorithm>
+#include <thread>
 
 GameController *GameController::s_instance = nullptr;
 
@@ -80,8 +82,12 @@ static const gt::SystemInfo *detectSystem(const QFileInfo &file)
     const QString ext = file.suffix().toLower();
     if (const gt::SystemInfo *s = gt::systemForExtension(ext))
         return s;
-    if (ext == u"zip")
-        return gt::systemById(QStringLiteral("neogeo"));
+    if (gt::isArchiveExtension(ext)) {
+        const gt::ArchiveGame game = gt::inspectArchive(file.absoluteFilePath());
+        if (!game.system.isEmpty())
+            return gt::systemById(game.system);
+        return ext == u"zip" ? gt::systemById(QStringLiteral("neogeo")) : nullptr; // Neo Geo romsets
+    }
     if (ext == u"chd")
         return gt::systemById(QStringLiteral("psx"));
     const gt::DiscInfo disc = gt::probeDisc(file.absoluteFilePath());
@@ -92,7 +98,7 @@ static const gt::SystemInfo *detectSystem(const QFileInfo &file)
     return nullptr;
 }
 
-void GameController::openRom(const QString &pathOrUrl, const QString &systemId)
+void GameController::openRom(const QString &pathOrUrl, const QString &systemId, const QString &databaseName)
 {
     const QUrl url(pathOrUrl);
     const QString path = url.isLocalFile() ? url.toLocalFile() : pathOrUrl;
@@ -132,15 +138,50 @@ void GameController::openRom(const QString &pathOrUrl, const QString &systemId)
     closeGame();
     m_title = file.completeBaseName();
     m_romPath = file.absoluteFilePath();
+    m_systemId = system ? system->id : QString();
+    m_databaseName = databaseName;
     setPaused(false);
     setFastForward(false);
     setLoading(true);
-    emit gameStarting(m_romPath);
-    m_session.start(corePath, file.absoluteFilePath(), &m_audio);
+    const quint64 launch = ++m_launchId;
+    // N64 games are played with the stick: arrow keys / D-pad push it.
+    m_session.input().setDpadAsLeftStick(system && system->id == u"n64");
+
+    // Games in .zip / .7z files are unpacked to a cache first (Neo Geo romsets
+    // stay zipped: the arcade core reads them itself).
+    const bool unpack = gt::isArchiveExtension(file.suffix()) && !(system && system->media == gt::MediaKind::Arcade);
+    if (!unpack) {
+        emit gameStarting(m_romPath);
+        m_session.start(corePath, m_romPath, &m_audio);
+        return;
+    }
+    showToast(QStringLiteral("Unpacking %1…").arg(file.fileName()), 60000);
+    std::thread([this, launch, corePath, archive = m_romPath] {
+        QString error;
+        const gt::ArchiveGame inside = gt::inspectArchive(archive);
+        const QString dir = gt::unpackToCache(archive, gt::paths::dataRoot() + QStringLiteral("/cache/unpacked"), &error);
+        const QString game = dir.isEmpty() ? QString() : gt::pickGameFile(dir, inside.member);
+        QMetaObject::invokeMethod(this, [this, launch, corePath, game, error] {
+            if (launch != m_launchId || !m_loading)
+                return; // cancelled, or another game was started meanwhile
+            if (game.isEmpty()) {
+                setLoading(false);
+                showToast(error.isEmpty() ? QStringLiteral("No game found inside %1").arg(QFileInfo(m_romPath).fileName())
+                                          : QStringLiteral("Couldn't unpack the game: %1").arg(error),
+                          6000);
+                return;
+            }
+            showToast(QString());
+            m_title = QFileInfo(game).completeBaseName(); // "Super Mario 64", not "Super_Mario_64"
+            emit gameStarting(m_romPath);
+            m_session.start(corePath, game, &m_audio);
+        });
+    }).detach();
 }
 
 void GameController::closeGame()
 {
+    ++m_launchId; // drops a game that's still being unpacked
     if (!m_running && !m_loading)
         return;
     m_session.stop(); // writes the battery save

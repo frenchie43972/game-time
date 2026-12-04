@@ -31,7 +31,7 @@ This also leaves room for writing our own emulator later: a homemade NES core wo
 | TurboGrafx-16 / PC Engine (+ CD) | Beetle PCE Fast | CD games need the `syscard3.pce` BIOS. |
 | PlayStation | SwanStation | Needs a PS1 BIOS (e.g. `scph5501.bin`). Uses its software renderer for now. |
 | Neo Geo | FinalBurn Neo | Needs the `neogeo.zip` BIOS (kept in `bios/fbneo/`). Uses MAME-style ROM set zips. |
-| Nintendo 64 | Mupen64Plus-Next | Requires an OpenGL renderer (see "Video" below). This is the hardest system to support, so it comes last. |
+| Nintendo 64 | Mupen64Plus-Next | Renders with OpenGL: `GlRenderer` gives the core an offscreen context and framebuffer on the emulation thread, and each frame is read back into the normal picture path. |
 
 Core DLLs live in `cores/` and are not committed to git; `scripts/get-cores.ps1` downloads them.
 
@@ -40,6 +40,8 @@ Each system names its core (`src/library/Systems.cpp`), so a game always opens i
 - **Cartridges:** CRC32 of the file (and of the data after a copier header) against No-Intro DATs.
 - **Discs:** `DiscProbe` reads the image (cue/bin, iso, pbp, m3u) to find the system and the serial (`SYSTEM.CNF` on PS1, the header on Sega CD), matched against Redump DATs.
 - **Arcade:** the zip's romset name against the Neo Geo DAT.
+- **Archives:** `.zip` and `.7z` files are listed without unpacking (`Archive.cpp`; 7z through Windows' `tar.exe`). Zips give each file's CRC; discs are probed from their first 4 MB. A game is unpacked to `cache/unpacked` when it's played.
+- **Fallback:** when no hash or serial matches, the title (minus tags, plus disc number) is matched loosely against the DAT, preferring the file's region.
 
 ## Components
 

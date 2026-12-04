@@ -73,8 +73,8 @@ private slots:
         QVERIFY(!map.actionForKey(Qt::Key_P)); // the old pause key is free now
 
         // Unused key: nothing moves.
-        QCOMPARE(map.setKey(Action::A, Qt::Key_K), std::nullopt);
-        QCOMPARE(map.actionForKey(Qt::Key_K), std::optional<Action>(Action::A));
+        QCOMPARE(map.setKey(Action::A, Qt::Key_M), std::nullopt);
+        QCOMPARE(map.actionForKey(Qt::Key_M), std::optional<Action>(Action::A));
         QVERIFY(!map.actionForKey(Qt::Key_X));
 
         // Pads: conflicts only within buttons or within hotkeys.
@@ -137,8 +137,8 @@ private slots:
         mixer.releaseSource(InputMixer::FirstPad);
         mixer.releaseSource(InputMixer::FirstPad + 1);
         mixer.apply(state);
-        QCOMPARE(state.buttons(0), uint16_t(0));
-        QCOMPARE(state.buttons(1), uint16_t(0));
+        QCOMPARE(state.buttons(0), uint32_t(0));
+        QCOMPARE(state.buttons(1), uint32_t(0));
 
         // State cleared elsewhere (new game) is put back in line on the next apply.
         mixer.setButton(InputMixer::Keyboard, 0, RETRO_DEVICE_ID_JOYPAD_B, true);

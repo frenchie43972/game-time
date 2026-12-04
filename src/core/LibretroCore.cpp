@@ -67,8 +67,15 @@ void LibretroCore::unload()
 {
     if (m_lib.isLoaded()) {
         makeActive();
+        if (m_hwEnabled && m_frontend) {
+            m_frontend->hwMakeCurrent();
+            if (m_gameLoaded && m_hw.context_destroy)
+                m_hw.context_destroy();
+        }
         if (m_gameLoaded)
             m_api.unload_game();
+        if (m_hwEnabled && m_frontend)
+            m_frontend->hwDestroy();
         if (m_initialized)
             m_api.deinit();
         m_lib.unload();
@@ -84,6 +91,8 @@ void LibretroCore::unload()
     m_gameLoaded = false;
     m_av = {};
     m_pixelFormat = RETRO_PIXEL_FORMAT_0RGB1555;
+    m_hw = {};
+    m_hwEnabled = false;
     m_gamePath.clear();
     m_gameData.clear();
     m_variables.clear();
@@ -141,11 +150,25 @@ bool LibretroCore::loadGame(const QString &romPath)
     }
 
     makeActive();
-    if (!m_api.load_game(&game))
+    if (!m_api.load_game(&game)) {
+        m_hwEnabled = false;
         return fail(QStringLiteral("%1 could not load this game").arg(m_info.name));
+    }
 
     m_gameLoaded = true;
     m_api.get_system_av_info(&m_av);
+
+    if (m_hwEnabled) {
+        QString error;
+        if (!m_frontend->hwCreate(m_hw, m_av.geometry.max_width, m_av.geometry.max_height, &error)) {
+            m_api.unload_game();
+            m_gameLoaded = false;
+            m_hwEnabled = false;
+            return fail(error.isEmpty() ? QStringLiteral("Couldn't set up graphics for this core") : error);
+        }
+        if (m_hw.context_reset)
+            m_hw.context_reset();
+    }
     return true;
 }
 
@@ -386,6 +409,26 @@ bool LibretroCore::environment(unsigned cmd, void *data)
         return true;
 
     // Informational calls we accept without acting on yet.
+    case RETRO_ENVIRONMENT_SET_HW_RENDER: {
+        auto *cb = static_cast<retro_hw_render_callback *>(data);
+        if (!cb || !m_frontend || !m_frontend->hwRenderSupported(*cb)) {
+            qCInfo(lcCore, "Core asked for GPU context type %d %u.%u: not offered", cb ? int(cb->context_type) : -1,
+                   cb ? cb->version_major : 0, cb ? cb->version_minor : 0);
+            return false;
+        }
+        cb->get_current_framebuffer = &hwFramebufferCallback;
+        cb->get_proc_address = &hwProcAddressCallback;
+        m_hw = *cb;
+        m_hwEnabled = true;
+        return true;
+    }
+
+    case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:
+        if (!data)
+            return false;
+        *static_cast<unsigned *>(data) = RETRO_HW_CONTEXT_OPENGL_CORE;
+        return true;
+
     case RETRO_ENVIRONMENT_SET_PERFORMANCE_LEVEL:
     case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
     case RETRO_ENVIRONMENT_SET_CONTROLLER_INFO:
@@ -406,6 +449,16 @@ void LibretroCore::makeActive()
 }
 
 // --- C callbacks -----------------------------------------------------------
+
+uintptr_t RETRO_CALLCONV LibretroCore::hwFramebufferCallback()
+{
+    return s_active && s_active->m_frontend ? s_active->m_frontend->hwFramebuffer() : 0;
+}
+
+retro_proc_address_t RETRO_CALLCONV LibretroCore::hwProcAddressCallback(const char *symbol)
+{
+    return s_active && s_active->m_frontend ? s_active->m_frontend->hwProcAddress(symbol) : nullptr;
+}
 
 bool RETRO_CALLCONV LibretroCore::envCallback(unsigned cmd, void *data)
 {

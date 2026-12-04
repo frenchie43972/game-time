@@ -26,6 +26,11 @@ const std::array<ActionInfo, kActionCount> kActions = {{
     {"r3", "R3 (right stick click)", false, false, RETRO_DEVICE_ID_JOYPAD_R3},
     {"start", "Start", false, false, RETRO_DEVICE_ID_JOYPAD_START},
     {"select", "Select", false, false, RETRO_DEVICE_ID_JOYPAD_SELECT},
+    // Right stick from keys (N64 C buttons); a gamepad's real right stick works too.
+    {"rstick_up", "Right stick up (N64 C↑)", false, false, 16},
+    {"rstick_down", "Right stick down (N64 C↓)", false, false, 17},
+    {"rstick_left", "Right stick left (N64 C←)", false, false, 18},
+    {"rstick_right", "Right stick right (N64 C→)", false, false, 19},
     {"save_state", "Save state", true, false, -1},
     {"load_state", "Load state", true, false, -1},
     {"prev_slot", "Previous state slot", true, false, -1},
@@ -147,6 +152,10 @@ void InputMap::resetDefaults()
     bind(Action::R3, 0, P::RightStick);
     bind(Action::Start, Qt::Key_Return, P::Start);
     bind(Action::Select, Qt::Key_Shift, P::Back);
+    bind(Action::RStickUp, Qt::Key_I, P::None);
+    bind(Action::RStickDown, Qt::Key_K, P::None);
+    bind(Action::RStickLeft, Qt::Key_J, P::None);
+    bind(Action::RStickRight, Qt::Key_L, P::None);
     // Hotkeys. On a pad these need Back held.
     bind(Action::SaveState, Qt::Key_F2, P::North);
     bind(Action::LoadState, Qt::Key_F4, P::West);

@@ -16,6 +16,7 @@ namespace gt {
 // buttons, then the hotkeys. Order matters (it's the order the UI lists them in).
 enum class Action : int {
     Up, Down, Left, Right, A, B, X, Y, L, R, L2, R2, L3, R3, Start, Select,
+    RStickUp, RStickDown, RStickLeft, RStickRight,
     SaveState, LoadState, PrevSlot, NextSlot, FastForward, Rewind, Pause, NextDisc,
     ScaleMode, Fullscreen, GameMenu, Cheats, Quit,
     Count

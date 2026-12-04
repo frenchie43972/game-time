@@ -3,6 +3,8 @@
 #include "GameListModel.h"
 #include "library/BoxArtCache.h"
 #include "library/DatDownloader.h"
+
+#include <QNetworkAccessManager>
 #include "library/LibraryDb.h"
 #include "library/LibraryScanner.h"
 
@@ -84,6 +86,7 @@ private:
     void setBusyText(const QString &text);
     void onGameStarted(const QString &path);
     void onGameStopped(const QString &path, qint64 seconds);
+    void downloadCheatLibrary(bool force);
 
     static LibraryController *s_instance;
 
@@ -92,6 +95,8 @@ private:
     gt::LibraryScanner m_scanner;
     gt::DatDownloader m_datDownloader;
     gt::BoxArtCache m_boxArt;
+    QNetworkAccessManager m_network; // cheat library download
+    bool m_cheatDownloadBusy = false;
     GameListModel m_games;
     QList<gt::FolderRecord> m_folders;
     QString m_busyText;

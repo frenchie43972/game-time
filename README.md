@@ -21,6 +21,7 @@ Get the emulator cores with `.\scripts\get-cores.ps1` (or put core DLLs in a `co
 |---|---|---|
 | NES | Mesen | — |
 | SNES | Snes9x | — |
+| Nintendo 64 | Mupen64Plus-Next (OpenGL) | — |
 | Genesis, Master System, Game Gear | Genesis Plus GX | — |
 | Sega CD | Genesis Plus GX | `bios_CD_U.bin` / `_E` / `_J` |
 | TurboGrafx-16 | Beetle PCE Fast | — |
@@ -30,13 +31,17 @@ Get the emulator cores with `.\scripts\get-cores.ps1` (or put core DLLs in a `co
 
 Add BIOS files in **Settings → BIOS files**: Game Time checks them and renames known dumps to what the cores expect. For multi-disc PS1 games, make an `.m3u` file listing the discs (one file name per line) and press **F8** in the game to change discs.
 
-Click **Add ROM folder…** (or go to **Settings → Game folders**) and pick the folder with your games. Game Time scans it, names each game using the No-Intro databases, and downloads box art. Double-click a game, or select it and press **Play** or Enter. Favorites, recently played games and playtime are tracked for you.
+Click **Add ROM folder…** (or go to **Settings → Game folders**) and pick the folder with your games. Game Time scans it, names each game using the No-Intro and Redump databases, and downloads box art. Games inside `.zip` and `.7z` files are found too; they're unpacked to `%APPDATA%\GameTime\cache\unpacked` when you play them (kept for next time; the oldest are removed past 8 GB). Double-click a game, or select it and press **Play** or Enter. Favorites, recently played games and playtime are tracked for you.
 
 You can also open a single game with **Open game file…**, drag a file onto the window, or pass it on the command line:
 
 ```powershell
 .\scripts\dev.ps1 run "D:\Games\NES\My Game.nes"
 ```
+
+Folders can be added from the command line too: `GameTime.exe --add-folder "D:\Games\N64"` (repeatable).
+
+**Cheats:** the first scan also downloads libretro's cheat collection. The first time a game starts, its cheats are loaded from it, all switched off: press **F9** to turn them on.
 
 ### Default controls
 
@@ -50,6 +55,9 @@ Everything below can be changed in **Settings → Controls** (click a binding, t
 | L / R | Q / W | LB / RB |
 | L2 / R2 | E / R | LT / RT |
 | Start / Select | Enter / Shift | Start / Back |
+| Right stick (N64 C buttons) | I / J / K / L | Right stick |
+
+**N64:** the arrow keys (or a pad's D-pad) push the analog stick, and I / J / K / L are the C buttons. N64 A is Z, B is A, the Z trigger is E, and Start is Enter.
 
 On a gamepad, hotkeys need **Back** held.
 

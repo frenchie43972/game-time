@@ -26,9 +26,14 @@ public:
     const DatEntry *findByRomName(const QString &baseName) const;
     // Exact game name, case-insensitive: "Crash Bandicoot (USA)".
     const DatEntry *findByName(const QString &name) const;
+    // Same title and disc number, ignoring punctuation, articles and tags; the
+    // preferred region wins, then USA. "Final Fantasy VII (Disc 2)" finds
+    // "Final Fantasy VII (USA) (Disc 2)".
+    const DatEntry *findByLooseName(const QString &name, const QString &preferredRegion = QString()) const;
     qsizetype size() const { return m_entries.size(); }
 
     static QString normalizeSerial(const QString &serial);
+    static QString looseKey(const QString &name);
 
 private:
     const DatEntry *at(const QHash<QString, qsizetype> &index, const QString &key) const;
@@ -38,6 +43,7 @@ private:
     QHash<QString, qsizetype> m_bySerial;
     QHash<QString, qsizetype> m_byRomName;
     QHash<QString, qsizetype> m_byName;
+    QMultiHash<QString, qsizetype> m_byLooseName;
 };
 
 // CRC-32 (zlib polynomial), incremental.

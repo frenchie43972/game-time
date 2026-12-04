@@ -118,6 +118,9 @@ void Gamepads::close(uint32_t id)
     // Release whatever it held so nothing stays pressed.
     pad.buttons = pad.stick = 0;
     update(pad, index);
+    for (int stick = 0; stick < 2; ++stick)
+        for (int axis = 0; axis < 2; ++axis)
+            emit axisChanged(index, stick, axis, 0);
     qCInfo(lcPad, "Disconnected: %s", qPrintable(pad.name));
     SDL_CloseGamepad(pad.handle);
     m_pads.removeAt(index);
@@ -156,11 +159,15 @@ void Gamepads::poll()
             case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER:
                 set(pad.buttons, PadControl::RightTrigger, threshold(pad.buttons & bit(PadControl::RightTrigger), v, kTriggerOn, kTriggerOff));
                 break;
+            case SDL_GAMEPAD_AXIS_RIGHTX: emit axisChanged(index, 1, 0, v); break;
+            case SDL_GAMEPAD_AXIS_RIGHTY: emit axisChanged(index, 1, 1, v); break;
             case SDL_GAMEPAD_AXIS_LEFTX:
+                emit axisChanged(index, 0, 0, v);
                 set(pad.stick, PadControl::DpadRight, threshold(pad.stick & bit(PadControl::DpadRight), v, kStickOn, kStickOff));
                 set(pad.stick, PadControl::DpadLeft, threshold(pad.stick & bit(PadControl::DpadLeft), -v, kStickOn, kStickOff));
                 break;
             case SDL_GAMEPAD_AXIS_LEFTY: // SDL: positive is down
+                emit axisChanged(index, 0, 1, v);
                 set(pad.stick, PadControl::DpadDown, threshold(pad.stick & bit(PadControl::DpadDown), v, kStickOn, kStickOff));
                 set(pad.stick, PadControl::DpadUp, threshold(pad.stick & bit(PadControl::DpadUp), -v, kStickOn, kStickOff));
                 break;

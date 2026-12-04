@@ -85,6 +85,8 @@ private:
     void onGameStarted();
     void onGameStopped();
     void persistAndApply();
+    void loadFromLibrary();
+    static QString cheatFolderFor(const QString &systemId);
     void apply();
     void requestSnapshot(SnapshotUse use, Compare compare = Equal, quint16 value = 0);
     void onSnapshot(quint64 generation, SnapshotUse use, Compare compare, quint16 value, const QByteArray &ram);

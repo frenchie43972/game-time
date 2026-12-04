@@ -50,6 +50,22 @@ Add `-Preset release` for an optimized build. To check a core DLL: `.\scripts\de
 
 Downloads the cores from the libretro buildbot into `cores/` (gitignored). Add `-Force` to update them.
 
+## Checking a game collection
+
+Two developer tools are built alongside the app (`build\debug\bin`):
+
+- **Do the games start?** `scripts\check-roms.ps1` runs every game in a folder with a core, headless and as fast as possible, and writes a CSV of the ones that fail to load, crash or stay blank. Zips and 7z files are unpacked first, and OpenGL cores (N64) get an offscreen context.
+
+  ```powershell
+  .\scripts\check-roms.ps1 -Core mupen64plus_next -Folder "D:\Games\N64" -Extensions zip,z64,v64,n64
+  ```
+
+- **Which games have cheats?** `cheatcoverage` uses the app's own matching to count, per system, the library games that get cheats from the cheat library, and can list the ones that don't:
+
+  ```powershell
+  .\build\debug\bin\cheatcoverage.exe "$env:APPDATA\GameTime\gametime.db" "$env:APPDATA\GameTime\cheat-library" unmatched.txt
+  ```
+
 ## Not needed for playing
 
 Once the app is built and deployed (`windeployqt`), the output folder is self-contained. The tools above are only needed to keep developing.

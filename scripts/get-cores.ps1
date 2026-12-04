@@ -19,7 +19,8 @@ $cores = @(
     'genesis_plus_gx',   # Genesis, Sega CD, Master System, Game Gear
     'mednafen_pce_fast', # TurboGrafx-16 / CD
     'swanstation',       # PlayStation
-    'fbneo'              # Neo Geo
+    'fbneo',             # Neo Geo
+    'mupen64plus_next'   # Nintendo 64
 )
 $dest = Join-Path (Split-Path $PSScriptRoot -Parent) 'cores'
 New-Item -ItemType Directory -Force $dest | Out-Null

@@ -20,7 +20,7 @@ public:
     void releaseSource(int source);
     void clear() { m_sources.clear(); }
 
-    uint16_t buttons(int port) const;
+    uint32_t buttons(int port) const;
 
     // Writes the combined buttons into `state`, touching only bits that differ.
     void apply(InputState &state) const;
@@ -28,7 +28,7 @@ public:
 private:
     struct Entry {
         int port = 0;
-        uint16_t buttons = 0;
+        uint32_t buttons = 0;
     };
     QHash<int, Entry> m_sources;
 };

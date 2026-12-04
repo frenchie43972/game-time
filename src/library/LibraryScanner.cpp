@@ -1,5 +1,6 @@
 #include "library/LibraryScanner.h"
 
+#include "library/Archive.h"
 #include "library/DatFile.h"
 #include "library/DiscProbe.h"
 #include "library/GameNames.h"
@@ -9,6 +10,7 @@
 #include <QDirIterator>
 #include <QFileInfo>
 #include <QLoggingCategory>
+#include <QRegularExpression>
 #include <QSet>
 
 #include <map>
@@ -17,6 +19,20 @@
 Q_LOGGING_CATEGORY(lcLibrary, "gametime.library")
 
 namespace gt {
+
+namespace {
+// Region for picking between database entries: "(USA)", or GoodTools codes "(U)", "(J)", "(E)".
+QString preferredRegion(const QString &name)
+{
+    const QString full = names::region(name);
+    if (!full.isEmpty())
+        return full;
+    static const QRegularExpression code(QStringLiteral("\\((U|UE|JU|J|E|W)\\)"));
+    const QString c = code.match(name).captured(1);
+    return c.startsWith(u'U') || c == u"JU" ? QStringLiteral("USA") : c == u"J" ? QStringLiteral("Japan")
+         : c == u"E" ? QStringLiteral("Europe") : c == u"W" ? QStringLiteral("World") : QString();
+}
+} // namespace
 
 LibraryScanner::LibraryScanner(QString databaseFile, QString datDir, QObject *parent)
     : QObject(parent)
@@ -76,6 +92,7 @@ void LibraryScanner::run(QList<FolderRecord> folders, bool force)
             QStringList p;
             for (const QString &ext : allGameExtensions())
                 p << QStringLiteral("*.") + ext;
+            p << QStringLiteral("*.7z");
             return p;
         }();
 
@@ -118,8 +135,10 @@ void LibraryScanner::run(QList<FolderRecord> folders, bool force)
 
         // Decides which system a file belongs to. Shared file types are sorted by
         // looking inside. Returns nullptr for files that aren't games we can play.
+        ArchiveGame archived; // set by classify() for .zip / .7z games
         auto classify = [&](const QFileInfo &fi, QString &serial) -> const SystemInfo * {
             const QString ext = fi.suffix().toLower();
+            archived = {};
             if (const SystemInfo *s = systemForExtension(ext)) {
                 if (s->media == MediaKind::Disc)
                     serial = probeDisc(fi.absoluteFilePath()).serial; // pbp
@@ -131,7 +150,11 @@ void LibraryScanner::run(QList<FolderRecord> folders, bool force)
                 const DatFile *dat = datFor(neogeo);
                 if (base.compare(u"neogeo", Qt::CaseInsensitive) != 0 && dat && dat->findByRomName(base))
                     return neogeo;
-                return nullptr; // zipped cartridge games aren't supported yet
+            }
+            if (isArchiveExtension(ext)) {
+                archived = inspectArchive(fi.absoluteFilePath());
+                serial = archived.serial;
+                return archived.system.isEmpty() ? nullptr : systemById(archived.system);
             }
             if (ext == u"chd")
                 return systemById(QStringLiteral("psx")); // compressed: can't look inside, PS1 is most likely
@@ -185,6 +208,20 @@ void LibraryScanner::run(QList<FolderRecord> folders, bool force)
                 const DatEntry *entry = nullptr;
                 switch (system->media) {
                 case MediaKind::Cartridge: {
+                    if (!archived.member.isEmpty()) {
+                        if (archived.hasCrc) {
+                            game.crc = QStringLiteral("%1").arg(archived.crc, 8, 16, QLatin1Char('0')).toUpper();
+                            if (dat)
+                                entry = dat->find(archived.crc);
+                        }
+                        if (!entry && dat) // headered or byte-swapped dumps: try the file name
+                            entry = dat->findByName(QFileInfo(archived.member).completeBaseName());
+                        if (!entry && dat) {
+                            const QString base = QFileInfo(archived.member).completeBaseName();
+                            entry = dat->findByLooseName(base, preferredRegion(base));
+                        }
+                        break;
+                    }
                     RomHash hash;
                     if (size <= 128ll * 1024 * 1024 && hashRom(path, hash)) {
                         if (dat) {
@@ -194,6 +231,9 @@ void LibraryScanner::run(QList<FolderRecord> folders, bool force)
                         }
                         game.crc = QStringLiteral("%1").arg(hash.full, 8, 16, QLatin1Char('0')).toUpper();
                     }
+                    // Bad or modified dumps (GoodTools sets): name them by title at least.
+                    if (!entry && dat)
+                        entry = dat->findByLooseName(f.file.completeBaseName(), preferredRegion(f.file.completeBaseName()));
                     break;
                 }
                 case MediaKind::Disc:
@@ -202,6 +242,18 @@ void LibraryScanner::run(QList<FolderRecord> folders, bool force)
                             entry = dat->findBySerial(serial);
                         if (!entry) // Redump-named files: "Game (USA).cue"
                             entry = dat->findByName(f.file.completeBaseName());
+                        if (!entry && !archived.member.isEmpty())
+                            entry = dat->findByName(QFileInfo(archived.member).completeBaseName());
+                        // Multi-disc games often share one serial in the database:
+                        // fall back to the title and disc number.
+                        if (!entry) {
+                            const QString region = serial.startsWith(u"SCUS") || serial.startsWith(u"SLUS") ? QStringLiteral("USA")
+                                                 : serial.startsWith(u"SCES") || serial.startsWith(u"SLES") ? QStringLiteral("Europe")
+                                                 : serial.isEmpty() ? QString() : QStringLiteral("Japan");
+                            entry = dat->findByLooseName(archived.member.isEmpty() ? f.file.completeBaseName()
+                                                                                   : QFileInfo(archived.member).completeBaseName(),
+                                                         region);
+                        }
                     }
                     break;
                 case MediaKind::Arcade:
@@ -216,12 +268,21 @@ void LibraryScanner::run(QList<FolderRecord> folders, bool force)
                     game.region = entry->region.isEmpty() ? names::region(entry->name) : entry->region;
                     ++result.identified;
                 } else {
-                    const QString base = f.file.completeBaseName();
+                    // Inside an archive the ROM's own name is usually the better one ("Super_Mario_64.zip").
+                    const QString base = archived.member.isEmpty() || archived.member.endsWith(u".m3u")
+                                             ? f.file.completeBaseName()
+                                             : QFileInfo(archived.member).completeBaseName();
                     game.title = names::displayTitle(base);
                     game.region = names::region(base);
                 }
                 if (game.title.isEmpty())
                     game.title = f.file.completeBaseName();
+                // Keep disc numbers: "Final Fantasy VII (Disc 2)".
+                static const QRegularExpression discNo(QStringLiteral("\\((?:Disc|CD)\\s*(\\d+)"), QRegularExpression::CaseInsensitiveOption);
+                if (const auto d = discNo.match(game.databaseName.isEmpty() ? (archived.member.isEmpty() ? f.file.completeBaseName() : archived.member)
+                                                                             : game.databaseName);
+                    d.hasMatch() && !game.title.contains(u"Disc"))
+                    game.title += QStringLiteral(" (Disc %1)").arg(d.captured(1));
 
                 if (db.upsertGame(game))
                     known ? ++result.updated : ++result.added;

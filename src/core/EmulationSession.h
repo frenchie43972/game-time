@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/AudioSink.h"
+#include "core/GlRenderer.h"
 #include "core/InputState.h"
 #include "core/LibretroCore.h"
 #include "core/Rewind.h"
@@ -107,6 +108,13 @@ private:
     void avInfoChanged(const retro_system_av_info &av) override;
     void coreMessage(const QString &text) override;
     bool fastForwarding() const override { return m_fastForward.load(); }
+    bool hwRenderSupported(const retro_hw_render_callback &request) override;
+    bool hwCreate(const retro_hw_render_callback &request, unsigned width, unsigned height, QString *error) override;
+    void hwMakeCurrent() override { m_gl.makeCurrent(); }
+    void hwDestroy() override { m_gl.destroy(); }
+    uintptr_t hwFramebuffer() override { return m_gl.framebuffer(); }
+    retro_proc_address_t hwProcAddress(const char *symbol) override { return m_gl.procAddress(symbol); }
+    void publishFrame();
     void runRewindTick();
     void refreshCoreOptions();
 
@@ -129,6 +137,7 @@ private:
     // Emulation thread only
     std::unique_ptr<LibretroCore> m_core;
     QImage m_backFrame;
+    GlRenderer m_gl; // GPU cores (N64); surface made on the GUI thread in start()
     AudioSink *m_audio = nullptr;
     QByteArray m_lastSram;
     InputState m_input;

@@ -55,7 +55,12 @@ public:
     void setCoreOverride(const QString &corePath) { m_coreOverride = corePath; }
 
     // systemId picks the core; when empty it's worked out from the file.
-    Q_INVOKABLE void openRom(const QString &pathOrUrl, const QString &systemId = QString());
+    // databaseName (No-Intro / Redump name, if known) helps find the game's cheats.
+    Q_INVOKABLE void openRom(const QString &pathOrUrl, const QString &systemId = QString(),
+                             const QString &databaseName = QString());
+    // The running game's system id and database name ("" when unknown).
+    QString systemId() const { return m_systemId; }
+    QString databaseName() const { return m_databaseName; }
     Q_INVOKABLE void closeGame();
     Q_INVOKABLE void togglePause();
     Q_INVOKABLE void setPaused(bool paused);
@@ -125,6 +130,7 @@ private:
     SdlAudioSink m_audio;
     QTimer m_toastTimer;
     QString m_coreOverride;
+    quint64 m_launchId = 0; // bumped per launch, so a slow unpack can't start a stale game
 
     bool m_running = false;
     bool m_loading = false;
@@ -133,5 +139,7 @@ private:
     int m_slot = 0;
     ScaleMode m_scaleMode = Integer;
     QString m_title;
+    QString m_systemId;
+    QString m_databaseName;
     QString m_toast;
 };

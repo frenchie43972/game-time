@@ -5,6 +5,8 @@ add_library(gametime_core STATIC
     CoreRegistry.cpp
     EmulationSession.h
     EmulationSession.cpp
+    GlRenderer.h
+    GlRenderer.cpp
     InputState.h
     LibretroCore.h
     LibretroCore.cpp

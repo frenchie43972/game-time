@@ -43,6 +43,7 @@ target_include_directories(libretro_api SYSTEM INTERFACE ${CMAKE_SOURCE_DIR}/thi
 
 # --- Project ------------------------------------------------------------------
 add_subdirectory(src)
+add_subdirectory(tools)
 
 if(GAMETIME_BUILD_TESTS)
     enable_testing()

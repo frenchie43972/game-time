@@ -43,6 +43,9 @@ InputController::InputController(GameController *game, QObject *parent)
     m_map.load(settings);
 
     connect(&m_pads, &Gamepads::controlChanged, this, &InputController::onPadControl);
+    connect(&m_pads, &Gamepads::axisChanged, this, [this](int pad, int stick, int axis, int value) {
+        m_game->session()->input().setAxis(padPort(pad), stick, axis, int16_t(value));
+    });
     connect(&m_pads, &Gamepads::padsChanged, this, &InputController::onPadsChanged);
 
     // A new game starts with nothing held.

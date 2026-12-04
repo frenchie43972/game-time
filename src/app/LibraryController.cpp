@@ -2,10 +2,15 @@
 
 #include "GameController.h"
 #include "core/Paths.h"
+#include "cheats/CheatLibrary.h"
+#include "library/Archive.h"
 #include "library/Bios.h"
 #include "library/Systems.h"
 
 #include <QDateTime>
+#include <QNetworkReply>
+#include <QSaveFile>
+#include <thread>
 #include <QFileInfo>
 
 #include <algorithm>
@@ -151,6 +156,56 @@ void LibraryController::startScan(bool force)
     emit scanProgressChanged();
     setBusyText(force ? QStringLiteral("Updating game databases…") : QStringLiteral("Preparing…"));
     m_datDownloader.download(names, force);
+    downloadCheatLibrary(force);
+}
+
+// libretro's cheat collection (~40 MB), fetched once and refreshed with the game
+// databases. Games load their cheats from it the first time they start.
+void LibraryController::downloadCheatLibrary(bool force)
+{
+    if (m_cheatDownloadBusy || (!force && gt::cheatlibrary::isInstalled()))
+        return;
+    m_cheatDownloadBusy = true;
+    QNetworkRequest request{QUrl(gt::cheatlibrary::downloadUrl())};
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("GameTime"));
+    QNetworkReply *reply = m_network.get(request);
+    const QString zipPath = gt::paths::dataRoot() + QStringLiteral("/cheat-library.zip");
+    auto file = std::make_shared<QSaveFile>(zipPath);
+    if (!file->open(QIODevice::WriteOnly)) {
+        reply->abort();
+        m_cheatDownloadBusy = false;
+        return;
+    }
+    connect(reply, &QNetworkReply::readyRead, this, [reply, file] { file->write(reply->readAll()); });
+    connect(reply, &QNetworkReply::finished, this, [this, reply, file, zipPath] {
+        reply->deleteLater();
+        file->write(reply->readAll());
+        if (reply->error() != QNetworkReply::NoError || !file->commit()) {
+            m_cheatDownloadBusy = false;
+            emit message(QStringLiteral("Couldn't download the cheat library: %1").arg(reply->errorString()));
+            return;
+        }
+        std::thread([this, zipPath] {
+            const QString dir = gt::cheatlibrary::libraryDir();
+            QDir(dir).removeRecursively();
+            QString error;
+            // tar reports an error for a few oddly named entries in libretro's zip but
+            // unpacks everything else: judge by what arrived.
+            const bool ok = gt::extractArchive(zipPath, dir, &error)
+                            || QDir(dir).entryList(QDir::Dirs | QDir::NoDotAndDotDot).size() >= 10;
+            if (ok) {
+                QFile marker(dir + QStringLiteral("/.installed"));
+                marker.open(QIODevice::WriteOnly);
+            }
+            QFile::remove(zipPath);
+            QMetaObject::invokeMethod(this, [this, ok, error] {
+                m_cheatDownloadBusy = false;
+                emit message(ok ? QStringLiteral("Cheat library downloaded: cheats load automatically when a game starts")
+                                : QStringLiteral("Couldn't unpack the cheat library: %1").arg(error));
+            });
+        }).detach();
+    });
 }
 
 void LibraryController::setBusyText(const QString &text)
@@ -173,7 +228,7 @@ void LibraryController::setFavorite(qint64 gameId, bool favorite)
 void LibraryController::play(qint64 gameId)
 {
     if (const GameListModel::Item *item = m_games.item(gameId))
-        m_gameController->openRom(item->game.path, item->game.system);
+        m_gameController->openRom(item->game.path, item->game.system, item->game.databaseName);
 }
 
 void LibraryController::requestBoxArt(qint64 gameId)

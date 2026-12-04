@@ -2,6 +2,8 @@
 add_library(gametime_cheats STATIC
     Cheat.h
     Cheat.cpp
+    CheatLibrary.h
+    CheatLibrary.cpp
     CheatRuntime.h
     CheatRuntime.cpp
     CheatStore.h

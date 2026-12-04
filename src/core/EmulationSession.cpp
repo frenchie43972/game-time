@@ -55,6 +55,7 @@ void EmulationSession::start(const QString &corePath, const QString &romPath, Au
         m_aspect = 4.0 / 3.0;
     }
     m_frameNotified = false;
+    m_gl.prepareSurface(); // GUI thread: only used if the core renders with OpenGL
 
     m_thread = std::thread(&EmulationSession::threadMain, this, corePath, romPath);
 }
@@ -279,6 +280,8 @@ void EmulationSession::threadMain(QString corePath, QString romPath)
     const int sramCheckFrames = int(fps * 5); // look for battery-save changes every ~5 s
     int framesSinceSramCheck = 0;
     bool audioPaused = false;
+    int rewindRetryFrames = 0;
+    int rewindRetries = 0;
     auto next = Clock::now();
 
     while (!m_stopRequested) {
@@ -297,8 +300,14 @@ void EmulationSession::threadMain(QString corePath, QString romPath)
             continue;
         }
 
-        if (m_rewindConfigDirty.exchange(false))
+        if (m_rewindConfigDirty.exchange(false)) {
             m_rewinder.configure(*m_core, m_rewindEnabled, m_rewindSeconds, m_fps);
+            // Some cores (Mupen64Plus) can't save a state until the game has run
+            // for a moment: check again over the first few seconds.
+            rewindRetryFrames = m_rewindEnabled && !m_rewinder.available() && rewindRetries++ < 10 ? 30 : 0;
+        } else if (rewindRetryFrames > 0 && --rewindRetryFrames == 0) {
+            m_rewindConfigDirty = true;
+        }
         if (m_rewinding || m_rewindWasHeld) {
             runRewindTick();
         } else {
@@ -427,6 +436,13 @@ void EmulationSession::videoFrame(const void *data, unsigned width, unsigned hei
     if (!data || width == 0 || height == 0)
         return; // duplicate frame: keep showing the previous one
 
+    if (data == RETRO_HW_FRAME_BUFFER_VALID) {
+        m_backFrame = m_gl.readFrame(width, height);
+        if (!m_backFrame.isNull())
+            publishFrame();
+        return;
+    }
+
     QImage::Format qtFormat = QImage::Format_RGB32;
     int bytesPerPixel = 4;
     switch (format) {
@@ -451,7 +467,11 @@ void EmulationSession::videoFrame(const void *data, unsigned width, unsigned hei
                 px[x] |= 0xff000000u; // the X byte is undefined; Qt expects opaque alpha
         }
     }
+    publishFrame();
+}
 
+void EmulationSession::publishFrame()
+{
     {
         std::lock_guard lock(m_frameMutex);
         std::swap(m_frame, m_backFrame);
@@ -459,6 +479,17 @@ void EmulationSession::videoFrame(const void *data, unsigned width, unsigned hei
     }
     if (!m_frameNotified.exchange(true))
         emit frameReady();
+}
+
+bool EmulationSession::hwRenderSupported(const retro_hw_render_callback &request)
+{
+    return request.context_type == RETRO_HW_CONTEXT_OPENGL || request.context_type == RETRO_HW_CONTEXT_OPENGL_CORE;
+}
+
+bool EmulationSession::hwCreate(const retro_hw_render_callback &request, unsigned width, unsigned height,
+                                QString *error)
+{
+    return m_gl.create(request, width, height, error);
 }
 
 size_t EmulationSession::audioBatch(const int16_t *data, size_t frames)
@@ -470,16 +501,31 @@ size_t EmulationSession::audioBatch(const int16_t *data, size_t frames)
 
 int16_t EmulationSession::inputState(unsigned port, unsigned device, unsigned index, unsigned id)
 {
-    Q_UNUSED(index);
-    if ((device & RETRO_DEVICE_MASK) != RETRO_DEVICE_JOYPAD)
+    const int p = int(port);
+    switch (device & RETRO_DEVICE_MASK) {
+    case RETRO_DEVICE_JOYPAD: {
+        uint32_t buttons = m_input.buttons(p);
+        if (m_input.dpadAsLeftStick()) // N64: the D-pad keys move the stick instead
+            buttons &= ~((1u << RETRO_DEVICE_ID_JOYPAD_UP) | (1u << RETRO_DEVICE_ID_JOYPAD_DOWN)
+                         | (1u << RETRO_DEVICE_ID_JOYPAD_LEFT) | (1u << RETRO_DEVICE_ID_JOYPAD_RIGHT));
+        if (id == RETRO_DEVICE_ID_JOYPAD_MASK)
+            return int16_t(buttons & 0xffffu);
+        return id < 16 && ((buttons >> id) & 1u) ? 1 : 0;
+    }
+    case RETRO_DEVICE_ANALOG:
+        if (index == RETRO_DEVICE_INDEX_ANALOG_BUTTON) // analog triggers: fully pressed or not
+            return id < 16 && m_input.button(p, id) ? 0x7fff : 0;
+        if (index > RETRO_DEVICE_INDEX_ANALOG_RIGHT || id > RETRO_DEVICE_ID_ANALOG_Y)
+            return 0;
+        return m_input.stickValue(p, int(index), int(id));
+    default:
         return 0;
-    if (id == RETRO_DEVICE_ID_JOYPAD_MASK)
-        return int16_t(m_input.buttons(int(port)));
-    return m_input.button(int(port), id) ? 1 : 0;
+    }
 }
 
 void EmulationSession::avInfoChanged(const retro_system_av_info &av)
 {
+    m_gl.resize(av.geometry.max_width, av.geometry.max_height);
     updateAspect(av);
 }
 

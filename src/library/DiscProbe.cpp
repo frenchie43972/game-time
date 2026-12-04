@@ -152,6 +152,43 @@ QByteArray readIsoRootFile(SectorReader &reader, const QByteArray &wanted)
     return {};
 }
 
+// ISO 9660: names in the root directory (upper case, without ";1").
+QStringList isoRootNames(SectorReader &reader)
+{
+    QStringList names;
+    const QByteArray pvd = reader.read(16);
+    if (pvd.size() != kSectorData || pvd.mid(1, 5) != "CD001")
+        return names;
+    const char *root = pvd.constData() + 156;
+    const quint32 rootLba = qFromLittleEndian<quint32>(root + 2);
+    const quint32 rootSize = qFromLittleEndian<quint32>(root + 10);
+    const QByteArray dir = reader.read(rootLba, int(qMin<quint32>((rootSize + kSectorData - 1) / kSectorData, 16)));
+    for (qsizetype pos = 0; pos + 33 < dir.size();) {
+        const quint8 len = quint8(dir[pos]);
+        if (len == 0) {
+            pos = (pos / kSectorData + 1) * kSectorData;
+            continue;
+        }
+        QByteArray name = dir.mid(pos + 33, quint8(dir[pos + 32])).toUpper();
+        if (const qsizetype semi = name.indexOf(';'); semi >= 0)
+            name.truncate(semi);
+        names << QString::fromLatin1(name);
+        pos += len;
+    }
+    return names;
+}
+
+// When SYSTEM.CNF can't be read (only the start of the disc is available), the
+// boot executable in the root folder is usually named after the serial: "SLUS_004.22".
+QString psxSerialFromRootNames(const QStringList &names)
+{
+    static const QRegularExpression exe(QStringLiteral("^(S[CL][A-Z]{2})[_-](\\d{3})\\.(\\d{2})$"));
+    for (const QString &name : names)
+        if (const auto m = exe.match(name); m.hasMatch())
+            return m.captured(1) + u'-' + m.captured(2) + m.captured(3);
+    return {};
+}
+
 // PS1 boot executable name from SYSTEM.CNF: "BOOT = cdrom:\SLUS_005.94;1" -> "SLUS-00594".
 QString psxSerialFromSystemCnf(const QByteArray &cnf)
 {
@@ -191,6 +228,8 @@ DiscInfo probeTrack(const Track &track)
     if (pvd.mid(1, 5) == "CD001" && pvd.mid(8, 11) == "PLAYSTATION") {
         info.system = QStringLiteral("psx");
         info.serial = psxSerialFromSystemCnf(readIsoRootFile(reader, "SYSTEM.CNF"));
+        if (info.serial.isEmpty())
+            info.serial = psxSerialFromRootNames(isoRootNames(reader));
         return info;
     }
 

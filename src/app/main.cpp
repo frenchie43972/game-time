@@ -99,7 +99,11 @@ int main(int argc, char *argv[])
         QStringLiteral("data-dir"),
         QStringLiteral("Keep saves, states, and BIOS files here (default: %APPDATA%\\GameTime)."),
         QStringLiteral("dir"));
-    parser.addOptions({probeOption, coreOption, coresDirOption, dataDirOption});
+    const QCommandLineOption addFolderOption(
+        QStringLiteral("add-folder"),
+        QStringLiteral("Add a game folder to the library (can be given more than once)."),
+        QStringLiteral("dir"));
+    parser.addOptions({probeOption, coreOption, coresDirOption, dataDirOption, addFolderOption});
     parser.addPositionalArgument(QStringLiteral("game"), QStringLiteral("Game file to start right away."), QStringLiteral("[game]"));
     parser.process(app);
 
@@ -127,6 +131,8 @@ int main(int argc, char *argv[])
     QObject::connect(&library, &LibraryController::message, &controller,
                      [&controller](const QString &text) { controller.showToast(text, 4000); });
     library.open();
+    for (const QString &folder : parser.values(addFolderOption))
+        library.addFolder(folder);
     // Quitting mid-game: stop it while the library is still around to record playtime.
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &controller, &GameController::closeGame);
 
