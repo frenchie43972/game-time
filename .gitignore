@@ -1,0 +1,45 @@
+# Build output
+build/
+out/
+cmake-build-*/
+CMakeUserPresets.json
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+
+# Emulator cores (downloaded/built locally)
+cores/
+
+# Never commit games, BIOS, or personal data
+roms/
+bios/
+saves/
+states/
+*.nes
+*.fds
+*.sfc
+*.smc
+*.n64
+*.z64
+*.v64
+*.gen
+*.smd
+*.pce
+*.sgx
+*.bin
+*.cue
+*.chd
+*.iso
+*.img
+*.m3u
+*.srm
+*.state*
+
+# Claude local settings
+.claude/settings.local.json
+
+# Tool logs
+aqtinstall.log

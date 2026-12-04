@@ -1,0 +1,48 @@
+# Game Time — Roadmap
+
+Each phase ends with something playable.
+
+## Phase 0: Toolchain and skeleton
+- [x] Install Visual Studio 2022 Build Tools (C++ workload, includes CMake and Ninja) and Qt 6.8.3 LTS (msvc2022_64). See [SETUP.md](SETUP.md)
+- [ ] CMake project that builds an empty Qt Quick window
+- [ ] Vendor `libretro.h`; fetch SDL3
+
+## Phase 1: First game running (NES)
+- [ ] libretro core host: load the DLL, load a game, run frames
+- [ ] Video: frame buffer to Qt Quick texture, integer scaling, full screen
+- [ ] Audio: SDL3 output with rate control
+- [ ] Input: keyboard mapping, hotkeys
+- [ ] Battery saves, plus save states with 10 slots and thumbnails
+- [ ] Fast-forward
+
+## Phase 2: Library and interface
+- [ ] Add ROM folders, scan, hash, and match against No-Intro DATs
+- [ ] SQLite library with favorites, recently played, and playtime
+- [ ] Responsive library grid, system sidebar, game details panel
+- [ ] Box art download and cache
+- [ ] Settings screen: paths, video, audio, controls
+
+## Phase 3: More systems
+- [ ] SNES, Genesis/Sega family, TG16
+- [ ] BIOS manager: shows which BIOS files each system needs and checks their hashes
+- [ ] PS1 (disc formats: cue/bin, chd, m3u)
+- [ ] Neo Geo (ROM set zips + `neogeo.zip`)
+
+## Phase 4: Cheats
+- [ ] In-game cheat menu: enter Game Genie, Game Shark, Action Replay, and raw codes
+- [ ] Import the community `.cht` cheat database
+- [ ] Memory search tool, with found addresses saved as cheats
+
+## Phase 5: Polish
+- [ ] Optional gamepad support with remapping UI (SDL3)
+- [ ] Rewind
+- [ ] CRT/scanline filters
+- [ ] Per-game settings overrides
+- [ ] Couch mode
+
+## Phase 6: N64 and extras
+- [ ] OpenGL hardware rendering path, then Mupen64Plus-Next
+- [ ] Run-ahead
+- [ ] RetroAchievements (rcheevos)
+- [ ] ROM hack auto-patching (IPS/BPS/UPS)
+- [ ] Our own NES core, just for fun
