@@ -156,6 +156,19 @@ private slots:
         QCOMPARE(gt::BoxArtCache::candidateNames("Legend of Zelda, The (USA) (Rev 1)"),
                  (QStringList{"Legend of Zelda, The (USA) (Rev 1)", "Legend of Zelda, The (USA)"}));
         QCOMPARE(gt::BoxArtCache::candidateNames("Metroid (USA)"), QStringList{"Metroid (USA)"});
+
+        // Picking from the list of available covers.
+        const auto covers = gt::BoxArtCache::CoverList::from(
+            {"Legend of Zelda, The (USA)", "Legend of Zelda, The (Europe)", "Metroid (Japan)", "Metroid (USA) (Beta)",
+             "Q_bert_ Qubes (USA)", "Contra (USA)", "Contra (Japan)"});
+        const auto pick = [&](const char *name) { return gt::BoxArtCache::pickThumbnail(covers, name); };
+        QCOMPARE(pick("Legend of Zelda, The (Europe)"), QStringLiteral("Legend of Zelda, The (Europe)")); // exact
+        QCOMPARE(pick("Legend of Zelda, The (USA) (Rev 1)"), QStringLiteral("Legend of Zelda, The (USA)")); // fewer tags
+        QCOMPARE(pick("Q*bert: Qubes (USA)"), QStringLiteral("Q_bert_ Qubes (USA)"));
+        QCOMPARE(pick("Metroid (USA)"), QStringLiteral("Metroid (Japan)")); // a release beats a beta
+        QCOMPARE(pick("Contra (J) [!]"), QStringLiteral("Contra (Japan)")); // file names: same region
+        QCOMPARE(pick("Contra (Europe)"), QStringLiteral("Contra (USA)"));   // otherwise USA
+        QCOMPARE(pick("Gradius (USA)"), QString());
     }
 
     // --- Systems ---

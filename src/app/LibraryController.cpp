@@ -95,9 +95,18 @@ void LibraryController::reload()
     QList<GameListModel::Item> items;
     const QList<gt::GameRecord> games = m_db.games();
     items.reserve(games.size());
-    for (const gt::GameRecord &g : games)
-        items.append({g, m_boxArt.cachedPath(g.system, g.databaseName)});
+    QList<const gt::GameRecord *> needArt;
+    for (const gt::GameRecord &g : games) {
+        items.append({g, m_boxArt.cachedPath(g.system, coverName(g))});
+        if (items.last().boxArt.isEmpty())
+            needArt << &g;
+    }
     m_games.setItems(std::move(items));
+    // Fetch every missing cover in the background, not just the ones scrolled
+    // to: misses are remembered, so this only costs anything the first time.
+    for (const gt::GameRecord *g : std::as_const(needArt))
+        if (const gt::SystemInfo *system = gt::systemById(g->system))
+            m_boxArt.request(g->id, system->id, system->databaseName, coverName(*g));
     emit foldersChanged();
     emit countsChanged();
 }
@@ -238,7 +247,13 @@ void LibraryController::requestBoxArt(qint64 gameId)
         return;
     const gt::SystemInfo *system = gt::systemById(item->game.system);
     if (system)
-        m_boxArt.request(gameId, system->id, system->databaseName, item->game.databaseName);
+        m_boxArt.request(gameId, system->id, system->databaseName, coverName(item->game));
+}
+
+// Covers are looked up by database name, or by file name for unidentified games.
+QString LibraryController::coverName(const gt::GameRecord &game)
+{
+    return game.databaseName.isEmpty() ? QFileInfo(game.path).completeBaseName() : game.databaseName;
 }
 
 void LibraryController::onGameStarted(const QString &path)

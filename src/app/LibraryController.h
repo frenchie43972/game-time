@@ -51,6 +51,7 @@ public:
     Q_INVOKABLE void setFavorite(qint64 gameId, bool favorite);
     Q_INVOKABLE void play(qint64 gameId);
     Q_INVOKABLE void requestBoxArt(qint64 gameId);
+    static QString coverName(const gt::GameRecord &game);
     Q_INVOKABLE void showInFolder(const QString &path) const;
     Q_INVOKABLE void openDataFolder() const;
     Q_INVOKABLE void openBiosFolder() const;
