@@ -147,6 +147,27 @@ Rectangle {
                 text: "Show in folder"
                 onClicked: Library.showInFolder(root.game.path)
             }
+
+            // This game's own settings (override the global ones).
+            Text {
+                Layout.topMargin: 8
+                text: "Game settings"
+                color: Theme.text
+                font.pixelSize: 14
+                font.weight: Font.DemiBold
+            }
+            Text {
+                Layout.fillWidth: true
+                text: "Override the global settings for this game. Core options can be changed in the game (" + Input.keyFor("game_menu") + ")."
+                color: Theme.textMuted
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+            }
+            GameSettingsPanel {
+                Layout.fillWidth: true
+                Layout.preferredHeight: implicitHeight
+                romPath: root.game.path || ""
+            }
         }
     }
 }

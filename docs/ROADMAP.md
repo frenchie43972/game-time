@@ -50,11 +50,11 @@ Each phase ends with something playable.
 - [ ] Memory search tool, with found addresses saved as cheats
 
 ## Phase 5: Polish
-- [ ] Optional gamepad support with remapping UI (SDL3)
-- [ ] Rewind
-- [ ] CRT/scanline filters
-- [ ] Per-game settings overrides
-- [ ] Couch mode
+- [ ] Optional gamepad support with remapping UI (SDL3): hot-plug, two players, left stick as D-pad, hotkeys with Back held, pads drive the menus; press-to-bind remapping for keyboard and pad in Settings → Controls, saved to settings.ini. Unit tested (bindings, conflicts, persistence, keyboard + pad mixing); not yet checked in the running app or with a real pad
+- [ ] Rewind: ring buffer of XOR-delta save states captured on the emulation thread, hold Backspace / Back+LB, on/off and length in settings; cores with no states or states over 16 MB say rewind isn't available. Verified against the real Mesen core with Zelda (rewound frames match the originals exactly; 52 KB states, ~2.5 MB for 10 s); hold-to-rewind not yet tried by hand in the app
+- [ ] CRT/scanline filters: Scanlines and CRT shaders (curvature, beam, aperture mask) on the raw frame, in Settings → Video. Not yet checked on screen
+- [ ] Per-game settings overrides: scaling, filter, rewind, rewind length and core options per game (`overrides/<game>.ini`), from the details panel or the in-game menu (F10). Unit tested (resolution, persistence, core option overrides reach the core); not yet checked in the app
+- [ ] Couch mode: full-screen library with big tiles and shelves, pad or arrow keys (F12 or Start on a pad). Not yet checked in the app
 
 ## Phase 6: N64 and extras
 - [ ] OpenGL hardware rendering path, then Mupen64Plus-Next

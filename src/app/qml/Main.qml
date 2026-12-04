@@ -11,6 +11,22 @@ ApplicationWindow {
     property string currentId: "all"
     property string page: "library"   // or "settings"
     property int windowedVisibility: Window.Windowed
+    property bool couchMode: false
+    property int couchRestoreVisibility: Window.Windowed
+
+    // Couch mode: full screen library for the gamepad (F12, or Start / Guide on a pad).
+    function setCouchMode(on) {
+        if (on === couchMode) return
+        if (on) {
+            couchRestoreVisibility = visibility
+            couchMode = true
+            visibility = Window.FullScreen
+        } else {
+            couchMode = false
+            visibility = couchRestoreVisibility === Window.FullScreen ? Window.Windowed : couchRestoreVisibility
+            select(currentId)   // back to the sidebar's selection
+        }
+    }
 
     // Dark defaults for stock controls (combo boxes, sliders, dialogs).
     palette {
@@ -45,6 +61,7 @@ ApplicationWindow {
 
     // Optional full screen while playing; the previous window state comes back afterwards.
     onInGameChanged: {
+        if (couchMode) return   // already full screen
         if (inGame && GameController.fullscreenOnStart && visibility !== Window.FullScreen) {
             windowedVisibility = visibility
             visibility = Window.FullScreen
@@ -62,7 +79,20 @@ ApplicationWindow {
     color: Theme.bg
 
     onCompactChanged: if (!compact) drawer.close()
-    onActiveChanged: if (!active) GameController.releaseAllKeys()
+    onActiveChanged: if (!active) Input.releaseKeyboard()
+
+    Connections {
+        target: Input
+        function onPadButtonInUi(control) {
+            if (!window.inGame && !window.couchMode && (control === "start" || control === "guide"))
+                window.setCouchMode(true)
+        }
+    }
+    Shortcut {
+        sequence: "F12"
+        enabled: !window.inGame
+        onActivated: window.setCouchMode(!window.couchMode)
+    }
 
     Connections {
         target: GameController
@@ -72,15 +102,16 @@ ApplicationWindow {
     }
 
     header: TopBar {
-        visible: !window.inGame
+        visible: !window.inGame && !window.couchMode
         compact: window.compact
         showSearch: window.page === "library"
         onMenuRequested: drawer.open()
         onSettingsRequested: window.page = window.page === "settings" ? "library" : "settings"
+        onCouchRequested: window.setCouchMode(true)
     }
 
     footer: Rectangle {
-        visible: !window.inGame
+        visible: !window.inGame && !window.couchMode
         implicitHeight: 26
         color: Theme.surface
         Rectangle { width: parent.width; height: 1; color: Theme.border }
@@ -99,7 +130,7 @@ ApplicationWindow {
     RowLayout {
         anchors.fill: parent
         spacing: 0
-        visible: !window.inGame
+        visible: !window.inGame && !window.couchMode
 
         Sidebar {
             visible: !window.compact
@@ -122,6 +153,13 @@ ApplicationWindow {
             visible: window.page === "settings"
             onBackRequested: window.page = "library"
         }
+    }
+
+    Loader {
+        anchors.fill: parent
+        active: window.couchMode
+        visible: !window.inGame
+        sourceComponent: CouchView { onExitRequested: window.setCouchMode(false) }
     }
 
     Loader {
