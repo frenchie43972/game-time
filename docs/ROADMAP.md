@@ -45,9 +45,14 @@ Each phase ends with something playable.
 - [ ] Zipped cartridge ROMs (only Neo Geo zips are read for now)
 
 ## Phase 4: Cheats
-- [ ] In-game cheat menu: enter Game Genie, Game Shark, Action Replay, and raw codes
-- [ ] Import the community `.cht` cheat database
-- [ ] Memory search tool, with found addresses saved as cheats
+- [x] In-game cheat menu (F9, pauses the game): add, edit, turn on/off, delete. Codes go to the core through `retro_cheat_set` (one index per `+` part), so whatever the core decodes works: Game Genie, GameShark, Action Replay, raw
+- [x] Cheats saved per game (`cheats/<core>/<game>.json`) and reapplied when the game starts
+- [x] Import libretro `.cht` files (codes joined with `+`; duplicates skipped)
+- [x] Memory search over system RAM: 8/16-bit, equal to value / changed / unchanged / increased / decreased; a found address becomes a `RAM:<addr>=<value>` cheat that Game Time writes every frame. Cores without system RAM say so
+- [x] Verified with the real Genesis Plus GX core and Sonic the Hedgehog: a Game Genie code made it start with 9 lives (HUD showed it); a memory search over the live game kept the lives byte, and a RAM cheat held it at the new value
+- [ ] Not yet verified by hand in the running app: clicking through the cheat menu and memory search UI (the page loads without QML errors; the same code paths were driven from a test harness)
+- [ ] Sonic 1 (and other games that checksum their ROM) show a red screen if a Game Genie code is on at boot: turn it on after the title screen or add the game's checksum-skip code. Could be automated later
+- [ ] Download `.cht` files from libretro-database by the game's No-Intro name
 
 ## Phase 5: Polish
 - [ ] Optional gamepad support with remapping UI (SDL3)

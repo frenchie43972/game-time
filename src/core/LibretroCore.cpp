@@ -215,6 +215,18 @@ size_t LibretroCore::memorySize(unsigned id)
     return m_gameLoaded ? m_api.get_memory_size(id) : 0;
 }
 
+void LibretroCore::cheatReset()
+{
+    if (m_gameLoaded)
+        m_api.cheat_reset();
+}
+
+void LibretroCore::cheatSet(unsigned index, bool enabled, const QByteArray &code)
+{
+    if (m_gameLoaded)
+        m_api.cheat_set(index, enabled, code.constData());
+}
+
 // --- Environment -----------------------------------------------------------
 
 bool LibretroCore::environment(unsigned cmd, void *data)

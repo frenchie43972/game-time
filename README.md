@@ -55,6 +55,7 @@ You can also open a single game with **Open game file…**, drag a file onto the
 | F6 / F7 | Previous / next state slot (0–9) |
 | Tab (hold) | Fast-forward (4×) |
 | F8 | Next disc (multi-disc games) |
+| F9 | Cheats: add codes, import `.cht` files, memory search |
 | P | Pause |
 | Ctrl+R | Reset |
 | F3 | Cycle scaling: integer → fit → stretch |

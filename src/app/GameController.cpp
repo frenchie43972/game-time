@@ -232,6 +232,7 @@ bool GameController::handleKey(QKeyEvent *event, bool pressed)
         case Qt::Key_F2: saveState(); return true;
         case Qt::Key_F4: loadState(); return true;
         case Qt::Key_F8: if (m_running) m_session.nextDisc(); return true;
+        case Qt::Key_F9: emit cheatsRequested(); return true;
         case Qt::Key_F6: setSlot((m_slot + gt::EmulationSession::kStateSlots - 1) % gt::EmulationSession::kStateSlots); return true;
         case Qt::Key_F7: setSlot((m_slot + 1) % gt::EmulationSession::kStateSlots); return true;
         case Qt::Key_F3: setScaleMode(ScaleMode((m_scaleMode + 1) % 3)); return true;
@@ -359,6 +360,7 @@ QVariantList GameController::keyBindings() const
         row("D-pad", "Arrow keys"), row("A", "X"), row("B", "Z"), row("X", "S"), row("Y", "A"),
         row("L / R", "Q / W"), row("L2 / R2", "E / R"), row("Start", "Enter"), row("Select", "Shift"),
         row("Save / load state", "F2 / F4"), row("State slot", "F6 / F7"), row("Fast-forward (hold)", "Tab"), row("Next disc", "F8"),
+        row("Cheats", "F9"),
         row("Pause", "P"), row("Reset", "Ctrl+R"), row("Scaling mode", "F3"),
         row("Full screen", "F11 or Alt+Enter"), row("Back to library", "Esc"),
     };

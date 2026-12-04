@@ -27,9 +27,12 @@ qt_add_qml_module(GameTime
         qml/GameTile.qml
         qml/GameDetails.qml
         qml/SettingsPage.qml
+        qml/CheatsPanel.qml
     SOURCES
         AppInfo.h
         AppInfo.cpp
+        CheatController.h
+        CheatController.cpp
         CrashHandler.h
         CrashHandler.cpp
         GameController.h
@@ -54,6 +57,7 @@ target_link_libraries(GameTime PRIVATE
     Qt6::QuickControls2
     gametime_core
     gametime_library
+    gametime_cheats
     SDL3::SDL3-static)
 if(WIN32)
     target_link_libraries(GameTime PRIVATE dbghelp)
