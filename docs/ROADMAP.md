@@ -56,7 +56,14 @@ Each phase ends with something playable.
 - [ ] Per-game settings overrides
 - [ ] Couch mode
 
-## Phase 6: N64 and extras
+## Phase 6: Install and launch
+- [ ] Release build with Qt bundled (`windeployqt`), cores included
+- [ ] App icon and Windows version info
+- [ ] Installer (Inno Setup): Start Menu and desktop shortcuts, uninstaller; portable zip as an alternative
+- [ ] `scripts/package.ps1` that builds both in one step
+- [ ] Verified on a clean setup (nothing borrowed from the dev machine)
+
+## Phase 7: N64 and extras
 - [ ] OpenGL hardware rendering path, then Mupen64Plus-Next
 - [ ] Run-ahead
 - [ ] RetroAchievements (rcheevos)
