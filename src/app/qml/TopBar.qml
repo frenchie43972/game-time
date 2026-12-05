@@ -10,6 +10,7 @@ ToolBar {
     signal menuRequested()
     signal settingsRequested()
     signal couchRequested()
+    signal helpRequested()
 
     implicitHeight: 56
 
@@ -110,6 +111,16 @@ ToolBar {
             ToolTip.delay: 500
             ToolTip.text: "Couch mode: full screen for gamepads (F12, or Start on a pad)"
             onClicked: root.couchRequested()
+        }
+
+        IconButton {
+            text: "?"
+            font.weight: Font.Bold
+            Accessible.name: "Help"
+            ToolTip.visible: hovered
+            ToolTip.delay: 500
+            ToolTip.text: "Help: manual and controls (F1)"
+            onClicked: root.helpRequested()
         }
 
         IconButton {

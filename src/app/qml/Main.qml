@@ -89,6 +89,11 @@ ApplicationWindow {
         }
     }
     Shortcut {
+        sequence: "F1"
+        enabled: !window.inGame && !window.couchMode
+        onActivated: window.page = window.page === "help" ? "library" : "help"
+    }
+    Shortcut {
         sequence: "F12"
         enabled: !window.inGame
         onActivated: window.setCouchMode(!window.couchMode)
@@ -108,6 +113,7 @@ ApplicationWindow {
         onMenuRequested: drawer.open()
         onSettingsRequested: window.page = window.page === "settings" ? "library" : "settings"
         onCouchRequested: window.setCouchMode(true)
+        onHelpRequested: window.page = window.page === "help" ? "library" : "help"
     }
 
     footer: Rectangle {
@@ -152,6 +158,14 @@ ApplicationWindow {
             Layout.fillHeight: true
             visible: window.page === "settings"
             onBackRequested: window.page = "library"
+        }
+
+        HelpPage {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: window.page === "help"
+            onBackRequested: window.page = "library"
+            onControlsRequested: window.page = "settings"
         }
     }
 

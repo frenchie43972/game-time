@@ -118,7 +118,7 @@ QString BoxArtCache::pickThumbnail(const CoverList &covers, const QString &name)
 }
 
 void BoxArtCache::request(qint64 gameId, const QString &systemId, const QString &systemDatabaseName,
-                          const QString &name)
+                          const QString &name, const QString &fileName)
 {
     if (name.isEmpty() || systemDatabaseName.isEmpty())
         return;
@@ -129,7 +129,7 @@ void BoxArtCache::request(qint64 gameId, const QString &systemId, const QString 
     m_pending.insert(key);
     QString repo = systemDatabaseName;
     repo.replace(u' ', u'_');
-    Job job{gameId, systemId, repo, name, {}};
+    Job job{gameId, systemId, repo, name, fileName == name ? QString() : fileName, {}};
 
     Index &index = m_indexes[systemId];
     switch (index.state) {
@@ -152,7 +152,9 @@ void BoxArtCache::enqueueResolved(Job job)
 {
     const Index &index = m_indexes[job.systemId];
     if (index.state == Index::Ready) {
-        const QString file = pickThumbnail(index.covers, job.name);
+        QString file = pickThumbnail(index.covers, job.name);
+        if (file.isEmpty() && !job.fileName.isEmpty())
+            file = pickThumbnail(index.covers, job.fileName);
         if (file.isEmpty()) {
             finishMiss(job);
             return;

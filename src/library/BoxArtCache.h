@@ -31,7 +31,9 @@ public:
     bool isKnownMissing(const QString &systemId, const QString &name) const;
 
     // Fetches in the background; emits ready() on success.
-    void request(qint64 gameId, const QString &systemId, const QString &systemDatabaseName, const QString &name);
+    // `fileName` (the game's file name without extension) is tried when `name` has no cover.
+    void request(qint64 gameId, const QString &systemId, const QString &systemDatabaseName, const QString &name,
+                 const QString &fileName = QString());
 
     // Names to try when the cover list isn't available: exact, then without extra tags.
     static QStringList candidateNames(const QString &databaseName);
@@ -54,6 +56,7 @@ private:
         QString systemId;
         QString repo;
         QString name;
+        QString fileName;
         QStringList candidates; // thumbnail names left to try
         int links = 0;          // symbolic links followed (the repos link duplicates)
     };

@@ -106,7 +106,8 @@ void LibraryController::reload()
     // to: misses are remembered, so this only costs anything the first time.
     for (const gt::GameRecord *g : std::as_const(needArt))
         if (const gt::SystemInfo *system = gt::systemById(g->system))
-            m_boxArt.request(g->id, system->id, system->databaseName, coverName(*g));
+            m_boxArt.request(g->id, system->id, system->databaseName, coverName(*g),
+                             QFileInfo(g->path).completeBaseName());
     emit foldersChanged();
     emit countsChanged();
 }
@@ -247,7 +248,8 @@ void LibraryController::requestBoxArt(qint64 gameId)
         return;
     const gt::SystemInfo *system = gt::systemById(item->game.system);
     if (system)
-        m_boxArt.request(gameId, system->id, system->databaseName, coverName(item->game));
+        m_boxArt.request(gameId, system->id, system->databaseName, coverName(item->game),
+                         QFileInfo(item->game.path).completeBaseName());
 }
 
 // Covers are looked up by database name, or by file name for unidentified games.

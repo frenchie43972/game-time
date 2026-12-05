@@ -76,6 +76,8 @@ On a gamepad, hotkeys need **Back** held.
 | Reset | Ctrl+R | — |
 | Back to the library (battery save is written) | Esc | Start |
 
+The full **user manual** is in the app (**F1**, or **?** in the top bar, which also lists your current controls) and as a PDF: [docs/Game Time manual.pdf](docs/Game%20Time%20manual.pdf) (source: [docs/MANUAL.md](docs/MANUAL.md)).
+
 In the library, **F12** (or Start on a gamepad) opens **couch mode**: full screen, big tiles, driven by the pad or the arrow keys (A / Enter plays, B / Esc leaves, LB / RB change shelf, Y / F toggles favorite).
 
 **Picture filters** (scanlines, CRT) and **rewind** are in Settings → Video and Settings → Rewind. Any game can override scaling, filter and rewind, from its details panel or the in-game menu (F10), which also has the core's options for that game.
@@ -83,6 +85,7 @@ In the library, **F12** (or Start on a gamepad) opens **couch mode**: full scree
 Battery saves, save states, box art, the game databases and the library (`gametime.db`) live in `%APPDATA%\GameTime` (Settings → Storage → Open folder).
 
 ## Docs
+- [User manual](docs/MANUAL.md) ([PDF](docs/Game%20Time%20manual.pdf))
 - [Architecture](docs/ARCHITECTURE.md)
 - [Roadmap](docs/ROADMAP.md)
 - [Development setup](docs/SETUP.md)

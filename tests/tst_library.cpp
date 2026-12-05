@@ -278,6 +278,7 @@ private slots:
         gt::DatFile dat;
         QVERIFY(dat.parse(buffer));
         QCOMPARE(gt::DatFile::looseKey("Final Fantasy VII (USA) (Disc 2)"), QStringLiteral("finalfantasyvii#2"));
+        QCOMPARE(gt::DatFile::looseKey("Sonic and Knuckles (W) [!]"), gt::DatFile::looseKey("Sonic & Knuckles (World)"));
         QVERIFY(dat.findByLooseName("Final Fantasy VII (Disc 2)"));
         QCOMPARE(dat.findByLooseName("Final Fantasy VII (Disc 2)")->name, QStringLiteral("Final Fantasy VII (USA) (Disc 2)"));
         QCOMPARE(dat.findByLooseName("Final Fantasy VII (Disc 2)", "Japan")->name, QStringLiteral("Final Fantasy VII (Japan) (Disc 2)"));

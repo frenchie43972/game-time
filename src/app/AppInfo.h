@@ -20,4 +20,11 @@ public:
     QString version() const;
     QString qtVersion() const;
     QString sdlVersion() const;
+
+    // The user manual (docs/MANUAL.md, built into the app) as Markdown.
+    Q_INVOKABLE QString manual() const;
+    // Saves the manual as a PDF; `extraMarkdown` (the player's current
+    // controls) is added at the end. Accepts a path or a file:// URL.
+    Q_INVOKABLE bool saveManualPdf(const QString &pathOrUrl, const QString &extraMarkdown = QString()) const;
+    static bool exportManualPdf(const QString &path, const QString &extraMarkdown = QString());
 };

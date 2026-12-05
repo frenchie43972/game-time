@@ -172,8 +172,8 @@ void InputController::onPadControl(int pad, int control, bool down)
         emit padCaptureChanged();
         if (moved)
             m_game->showToast(QStringLiteral("%1 moved from %2 to %3")
-                                  .arg(gt::padControlLabel(c), QString::fromLatin1(gt::actionInfo(*moved).label),
-                                       QString::fromLatin1(gt::actionInfo(action).label)));
+                                  .arg(gt::padControlLabel(c), QString::fromUtf8(gt::actionInfo(*moved).label),
+                                       QString::fromUtf8(gt::actionInfo(action).label)));
         return;
     }
     if (!down && m_swallowed.remove(id))
@@ -324,7 +324,7 @@ QVariantList InputController::bindings() const
             padText = gt::padControlLabel(gt::InputMap::kHotkeyModifier) + QStringLiteral(" + ") + padText;
         list << QVariantMap{
             {QStringLiteral("id"), QString::fromLatin1(info.id)},
-            {QStringLiteral("label"), QString::fromLatin1(info.label)},
+            {QStringLiteral("label"), QString::fromUtf8(info.label)},
             {QStringLiteral("hotkey"), info.hotkey},
             {QStringLiteral("key"), gt::keyLabel(m_map.key(a))},
             {QStringLiteral("pad"), padText},
@@ -376,8 +376,8 @@ void InputController::bindKey(const QString &actionId, int qtKey)
     save();
     if (moved)
         m_game->showToast(QStringLiteral("%1 moved from %2 to %3")
-                              .arg(gt::keyLabel(qtKey), QString::fromLatin1(gt::actionInfo(*moved).label),
-                                   QString::fromLatin1(gt::actionInfo(*action).label)));
+                              .arg(gt::keyLabel(qtKey), QString::fromUtf8(gt::actionInfo(*moved).label),
+                                   QString::fromUtf8(gt::actionInfo(*action).label)));
 }
 
 void InputController::clearKey(const QString &actionId)

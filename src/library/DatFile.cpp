@@ -159,7 +159,9 @@ QString DatFile::looseKey(const QString &name)
 {
     static const QRegularExpression disc(QStringLiteral("\\((?:Disc|CD)\\s*(\\d+)"), QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression tags(QStringLiteral("\\([^)]*\\)|\\[[^\\]]*\\]"));
-    static const QRegularExpression theWord(QStringLiteral("\\bthe\\b"), QRegularExpression::CaseInsensitiveOption);
+    // "The" and "and" are dropped: "&" is lost with the punctuation, so
+    // "Sonic and Knuckles" and "Sonic & Knuckles" must end up the same.
+    static const QRegularExpression theWord(QStringLiteral("\\b(?:the|and)\\b"), QRegularExpression::CaseInsensitiveOption);
     QString title = name;
     const auto d = disc.match(title);
     title.remove(tags);

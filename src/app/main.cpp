@@ -1,3 +1,4 @@
+#include "AppInfo.h"
 #include "CrashHandler.h"
 #include "GameController.h"
 #include "GameSettingsController.h"
@@ -103,13 +104,23 @@ int main(int argc, char *argv[])
         QStringLiteral("add-folder"),
         QStringLiteral("Add a game folder to the library (can be given more than once)."),
         QStringLiteral("dir"));
-    parser.addOptions({probeOption, coreOption, coresDirOption, dataDirOption, addFolderOption});
+    const QCommandLineOption manualOption(
+        QStringLiteral("export-manual"),
+        QStringLiteral("Save the user manual as a PDF file and exit."),
+        QStringLiteral("file.pdf"));
+    parser.addOptions({probeOption, coreOption, coresDirOption, dataDirOption, addFolderOption, manualOption});
     parser.addPositionalArgument(QStringLiteral("game"), QStringLiteral("Game file to start right away."), QStringLiteral("[game]"));
     parser.process(app);
 
     if (parser.isSet(probeOption)) {
         attachParentConsole();
         return probeCore(parser.value(probeOption));
+    }
+    if (parser.isSet(manualOption)) {
+        attachParentConsole();
+        const bool ok = AppInfo::exportManualPdf(parser.value(manualOption));
+        std::fprintf(ok ? stdout : stderr, ok ? "Manual saved.\n" : "Couldn't save the manual.\n");
+        return ok ? 0 : 1;
     }
     if (parser.isSet(dataDirOption))
         gt::paths::setDataRoot(parser.value(dataDirOption));

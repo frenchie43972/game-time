@@ -32,6 +32,7 @@ qt_add_qml_module(GameTime
         qml/GameSettingsPanel.qml
         qml/ControlsSettings.qml
         qml/CouchView.qml
+        qml/HelpPage.qml
     SOURCES
         AppInfo.h
         AppInfo.cpp
@@ -55,6 +56,12 @@ qt_add_qml_module(GameTime
         ../video/GameView.cpp
         ../audio/SdlAudioSink.h
         ../audio/SdlAudioSink.cpp)
+
+# The user manual, shown on the Help page and saved as PDF (qrc:/gametime/MANUAL.md).
+qt_add_resources(GameTime "gametime_manual"
+    PREFIX "/gametime"
+    BASE ../../docs
+    FILES ../../docs/MANUAL.md)
 
 # Picture filters (compiled to .qsb, loaded from qrc:/gametime/shaders/).
 qt_add_shaders(GameTime "gametime_shaders"
