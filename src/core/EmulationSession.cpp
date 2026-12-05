@@ -2,6 +2,7 @@
 
 #include "core/Paths.h"
 
+#include <QDateTime>
 #include <QFile>
 #include <QFileInfo>
 #include <QLoggingCategory>
@@ -48,6 +49,16 @@ void EmulationSession::start(const QString &corePath, const QString &romPath, Au
     m_frameHook = nullptr;
     m_coreName.clear();
     m_gameName = QFileInfo(romPath).completeBaseName();
+    m_sramFallbacks.clear();
+    if (QFileInfo(romPath).suffix().compare(u"m3u", Qt::CaseInsensitive) == 0) {
+        QFile playlist(romPath);
+        if (playlist.open(QIODevice::ReadOnly | QIODevice::Text))
+            for (const QByteArray &line : playlist.readAll().split('\n')) {
+                const QString entry = QString::fromUtf8(line).trimmed();
+                if (!entry.isEmpty() && !entry.startsWith(u'#'))
+                    m_sramFallbacks << QFileInfo(entry).completeBaseName();
+            }
+    }
     {
         std::lock_guard lock(m_frameMutex);
         m_frame = QImage();
@@ -388,6 +399,18 @@ void EmulationSession::loadSram()
         return;
 
     QFile file(sramPath());
+    if (!file.exists()) {
+        // A multi-disc game started from a playlist: carry on from the newest
+        // save made while its discs were played one at a time.
+        QDateTime newest;
+        for (const QString &disc : std::as_const(m_sramFallbacks)) {
+            const QFileInfo fi(QStringLiteral("%1/%2/%3.srm").arg(paths::savesDir(), m_coreName, disc));
+            if (fi.isFile() && (!newest.isValid() || fi.lastModified() > newest)) {
+                newest = fi.lastModified();
+                file.setFileName(fi.absoluteFilePath());
+            }
+        }
+    }
     if (file.open(QIODevice::ReadOnly)) {
         const QByteArray saved = file.read(qint64(size));
         std::memcpy(data, saved.constData(), size_t(saved.size()));

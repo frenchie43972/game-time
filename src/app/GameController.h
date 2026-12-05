@@ -56,8 +56,10 @@ public:
 
     // systemId picks the core; when empty it's worked out from the file.
     // databaseName (No-Intro / Redump name, if known) helps find the game's cheats.
+    // discs: every disc of a multi-disc game stored one file per disc (pathOrUrl
+    // is one of them); they're started together so the next-disc hotkey works.
     Q_INVOKABLE void openRom(const QString &pathOrUrl, const QString &systemId = QString(),
-                             const QString &databaseName = QString());
+                             const QString &databaseName = QString(), const QStringList &discs = QStringList());
     // The running game's system id and database name ("" when unknown).
     QString systemId() const { return m_systemId; }
     QString databaseName() const { return m_databaseName; }

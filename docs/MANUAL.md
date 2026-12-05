@@ -60,7 +60,7 @@ Playtime only counts while a game is running and not paused.
 
 When a game starts it fills the window. Press **Esc** to go back to the library; the game's battery save (if it has one) is written first.
 
-**Multi-disc games** (PlayStation, Sega CD): make an `.m3u` file listing the discs, one file name per line, and play that file. Press **F8** to change to the next disc when the game asks.
+**Multi-disc games** (PlayStation, Sega CD): keep each disc as its own file with "(Disc 1)", "(Disc 2)" and so on in the name (zipped is fine). Game Time lists the game once and starts it with every disc loaded. Press **F8** to change to the next disc when the game asks. Your memory card is shared by all the discs. An `.m3u` file listing the discs, one per line, also works.
 
 **Nintendo 64.** The N64 has an analog stick and four yellow C buttons:
 

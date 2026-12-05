@@ -130,6 +130,13 @@ int main(int argc, char **argv)
         ++frontend.frames;
     }
     std::printf("%s %d %d\n", frontend.maxColors > 1 ? "ok" : "blank", frontend.frames, frontend.maxColors);
+    // Multi-disc playlists: check the core sees every disc and can change to the next.
+    if (const int discs = core.discCount(); discs > 1) {
+        const bool switched = core.switchDisc(1);
+        for (int i = 0; i < 600; ++i) // ~10 s on the new disc
+            core.run();
+        std::printf("discs %d switched %s current %d\n", discs, switched ? "yes" : "no", core.currentDisc() + 1);
+    }
     std::fflush(stdout);
     // Skip shutting the core down: some (Mupen64Plus-Next) crash in unload
     // without a window, and the result is already printed.

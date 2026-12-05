@@ -10,6 +10,7 @@
 #include "library/Archive.h"
 #include "library/Bios.h"
 #include "library/DiscProbe.h"
+#include "library/DiscSet.h"
 #include "library/Systems.h"
 
 #include <algorithm>
@@ -98,7 +99,8 @@ static const gt::SystemInfo *detectSystem(const QFileInfo &file)
     return nullptr;
 }
 
-void GameController::openRom(const QString &pathOrUrl, const QString &systemId, const QString &databaseName)
+void GameController::openRom(const QString &pathOrUrl, const QString &systemId, const QString &databaseName,
+                             const QStringList &discs)
 {
     const QUrl url(pathOrUrl);
     const QString path = url.isLocalFile() ? url.toLocalFile() : pathOrUrl;
@@ -150,17 +152,41 @@ void GameController::openRom(const QString &pathOrUrl, const QString &systemId, 
     // Games in .zip / .7z files are unpacked to a cache first (Neo Geo romsets
     // stay zipped: the arcade core reads them itself).
     const bool unpack = gt::isArchiveExtension(file.suffix()) && !(system && system->media == gt::MediaKind::Arcade);
-    if (!unpack) {
+    const bool discSet = discs.size() > 1;
+    if (!unpack && !discSet) {
         emit gameStarting(m_romPath);
         m_session.start(corePath, m_romPath, &m_audio);
         return;
     }
-    showToast(QStringLiteral("Unpacking %1…").arg(file.fileName()), 60000);
-    std::thread([this, launch, corePath, archive = m_romPath] {
+    const QString setName = gt::withoutDiscNumber(databaseName.isEmpty() ? file.completeBaseName() : databaseName);
+    showToast(discSet ? QStringLiteral("Getting %1 discs ready…").arg(discs.size())
+                      : QStringLiteral("Unpacking %1…").arg(file.fileName()),
+              120000);
+    std::thread([this, launch, corePath, files = discSet ? discs : QStringList{m_romPath}, discSet, setName] {
         QString error;
-        const gt::ArchiveGame inside = gt::inspectArchive(archive);
-        const QString dir = gt::unpackToCache(archive, gt::paths::dataRoot() + QStringLiteral("/cache/unpacked"), &error);
-        const QString game = dir.isEmpty() ? QString() : gt::pickGameFile(dir, inside.member);
+        QStringList games;
+        for (const QString &path : files) {
+            QString game = path;
+            if (gt::isArchiveExtension(QFileInfo(path).suffix())) {
+                const gt::ArchiveGame inside = gt::inspectArchive(path);
+                const QString dir = gt::unpackToCache(path, gt::paths::dataRoot() + QStringLiteral("/cache/unpacked"), &error);
+                game = dir.isEmpty() ? QString() : gt::pickGameFile(dir, inside.member);
+            }
+            if (game.isEmpty()) {
+                games.clear();
+                if (discSet && error.isEmpty())
+                    error = QStringLiteral("no game found inside %1").arg(QFileInfo(path).fileName());
+                break;
+            }
+            games << game;
+        }
+        // Several discs: a playlist, so the core can swap between them.
+        QString game = games.value(0);
+        if (discSet && !games.isEmpty()) {
+            game = gt::writeDiscPlaylist(gt::paths::dataRoot() + QStringLiteral("/cache/discsets"), setName, games);
+            if (game.isEmpty())
+                error = QStringLiteral("couldn't write the disc list");
+        }
         QMetaObject::invokeMethod(this, [this, launch, corePath, game, error] {
             if (launch != m_launchId || !m_loading)
                 return; // cancelled, or another game was started meanwhile

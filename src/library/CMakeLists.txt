@@ -12,6 +12,8 @@ add_library(gametime_library STATIC
     DatFile.cpp
     DiscProbe.h
     DiscProbe.cpp
+    DiscSet.h
+    DiscSet.cpp
     GameNames.h
     GameNames.cpp
     LibraryDb.h

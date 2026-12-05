@@ -3,6 +3,7 @@
 #include "library/BoxArtCache.h"
 #include "library/DatFile.h"
 #include "library/DiscProbe.h"
+#include "library/DiscSet.h"
 #include "library/GameNames.h"
 #include "library/LibraryDb.h"
 #include "library/LibraryScanner.h"
@@ -639,6 +640,69 @@ private slots:
         scanner.start(db.folders());
         QVERIFY(finished.wait(10000));
         QCOMPARE(db.games().size(), 1);
+    }
+
+    void discNumbers()
+    {
+        QCOMPARE(gt::discNumber("Final Fantasy VII (USA) (Disc 2)"), 2);
+        QCOMPARE(gt::discNumber("Some Game (CD 3)"), 3);
+        QCOMPARE(gt::discNumber("Game (Disc 1 of 2)"), 1);
+        QCOMPARE(gt::discNumber("Discworld (USA)"), 0);
+        QCOMPARE(gt::withoutDiscNumber("Final Fantasy VII (USA) (Disc 2)"), QString("Final Fantasy VII (USA)"));
+        QCOMPARE(gt::withoutDiscNumber("Final Fantasy VII (Disc 1)"), QString("Final Fantasy VII"));
+    }
+
+    void discSetsGroupedOnce()
+    {
+        auto rec = [](qint64 id, const char *system, const char *title, const char *dbName, qint64 played = 0) {
+            gt::GameRecord g;
+            g.id = id;
+            g.system = system;
+            g.title = title;
+            g.databaseName = dbName;
+            g.path = QStringLiteral("D:/games/%1.7z").arg(id);
+            g.playSeconds = played;
+            return g;
+        };
+        const QList<gt::GameRecord> games{
+            rec(1, "psx", "Breath of Fire III", "Breath of Fire III (USA)"),
+            rec(4, "psx", "Final Fantasy VII (Disc 3)", "Final Fantasy VII (USA) (Disc 3)", 30),
+            rec(2, "psx", "Final Fantasy VII (Disc 1)", "Final Fantasy VII (USA) (Disc 1)", 100),
+            rec(3, "psx", "Final Fantasy VII (Disc 2)", "Final Fantasy VII (USA) (Disc 2)", 50),
+            rec(5, "psx", "Lone Disc (Disc 2)", "Lone Disc (USA) (Disc 2)"),
+            rec(6, "segacd", "Final Fantasy VII (Disc 1)", "Final Fantasy VII (USA) (Disc 1)"), // other system
+        };
+        const QList<gt::DiscSet> sets = gt::groupDiscSets(games);
+        QCOMPARE(sets.size(), 4);
+        QCOMPARE(sets[0].first.id, 1);
+        QCOMPARE(sets[0].discs.size(), 1);
+
+        const gt::DiscSet &ff7 = sets[1];
+        QCOMPARE(ff7.first.id, 2); // disc 1 is the entry shown
+        QCOMPARE(ff7.first.title, QString("Final Fantasy VII"));
+        QCOMPARE(ff7.first.playSeconds, 180);
+        QCOMPARE(ff7.discs.size(), 3);
+        QCOMPARE(ff7.discs[0].id, 2);
+        QCOMPARE(ff7.discs[1].id, 3);
+        QCOMPARE(ff7.discs[2].id, 4);
+
+        QCOMPARE(sets[2].first.id, 5); // only one disc present: an ordinary entry
+        QCOMPARE(sets[2].discs.size(), 1);
+        QCOMPARE(sets[3].first.id, 6);
+    }
+
+    void discPlaylist()
+    {
+        QTemporaryDir dir;
+        const QString m3u = gt::writeDiscPlaylist(dir.filePath("sets"), "Final Fantasy VII: (USA)",
+                                                  {dir.filePath("a/Disc 1.cue"), dir.filePath("b/Disc 2.cue")});
+        QVERIFY(!m3u.isEmpty());
+        QCOMPARE(QFileInfo(m3u).fileName(), QString("Final Fantasy VII_ (USA).m3u"));
+        QFile f(m3u);
+        QVERIFY(f.open(QIODevice::ReadOnly | QIODevice::Text));
+        const QStringList lines = QString::fromUtf8(f.readAll()).split('\n', Qt::SkipEmptyParts);
+        QCOMPARE(lines.size(), 2);
+        QCOMPARE(QDir::fromNativeSeparators(lines[1]), dir.filePath("b/Disc 2.cue"));
     }
 };
 

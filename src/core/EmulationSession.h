@@ -9,6 +9,7 @@
 #include <QImage>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 
 #include <atomic>
 #include <condition_variable>
@@ -158,6 +159,7 @@ private:
     // Set before started() is emitted; read-only afterwards.
     QString m_coreName;
     QString m_gameName;
+    QStringList m_sramFallbacks; // playlist discs: their old battery saves, if the set has none yet
 };
 
 } // namespace gt

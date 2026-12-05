@@ -29,7 +29,7 @@ Get the emulator cores with `.\scripts\get-cores.ps1` (or put core DLLs in a `co
 | PlayStation | SwanStation | `scph5501.bin` (or 5500 / 5502 / 1001) |
 | Neo Geo | FinalBurn Neo | `neogeo.zip` |
 
-Add BIOS files in **Settings → BIOS files**: Game Time checks them and renames known dumps to what the cores expect. For multi-disc PS1 games, make an `.m3u` file listing the discs (one file name per line) and press **F8** in the game to change discs.
+Add BIOS files in **Settings → BIOS files**: Game Time checks them and renames known dumps to what the cores expect. Multi-disc games kept one file per disc ("Final Fantasy VII (Disc 1)", "(Disc 2)", ...) are listed once and start with all their discs: press **F8** in the game to change discs. An `.m3u` playlist of the discs works too.
 
 Click **Add ROM folder…** (or go to **Settings → Game folders**) and pick the folder with your games. Game Time scans it, names each game using the No-Intro and Redump databases, and downloads box art. Games inside `.zip` and `.7z` files are found too; they're unpacked to `%APPDATA%\GameTime\cache\unpacked` when you play them (kept for next time; the oldest are removed past 8 GB). Double-click a game, or select it and press **Play** or Enter. Favorites, recently played games and playtime are tracked for you.
 

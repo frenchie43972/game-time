@@ -1,4 +1,4 @@
-# Game Time — Roadmap
+﻿# Game Time â€” Roadmap
 
 Each phase ends with something playable.
 
@@ -55,9 +55,9 @@ Each phase ends with something playable.
 - [x] libretro's cheat collection downloads with the game databases; a game's cheats load (all off) the first time it starts, matched by database name, then by title and region. Verified: Super Mario 64 loaded ~1,750 cheats and "Giant Mario" took effect
 
 ## Phase 5: Polish
-- [ ] Optional gamepad support with remapping UI (SDL3): hot-plug, two players, left stick as D-pad, hotkeys with Back held, pads drive the menus; press-to-bind remapping for keyboard and pad in Settings → Controls, saved to settings.ini. Unit tested (bindings, conflicts, persistence, keyboard + pad mixing); not yet checked in the running app or with a real pad
+- [ ] Optional gamepad support with remapping UI (SDL3): hot-plug, two players, left stick as D-pad, hotkeys with Back held, pads drive the menus; press-to-bind remapping for keyboard and pad in Settings â†’ Controls, saved to settings.ini. Unit tested (bindings, conflicts, persistence, keyboard + pad mixing); not yet checked in the running app or with a real pad
 - [ ] Rewind: ring buffer of XOR-delta save states captured on the emulation thread, hold Backspace / Back+LB, on/off and length in settings; cores with no states or states over 16 MB say rewind isn't available. Verified against the real Mesen core with Zelda (rewound frames match the originals exactly; 52 KB states, ~2.5 MB for 10 s); hold-to-rewind not yet tried by hand in the app
-- [ ] CRT/scanline filters: Scanlines and CRT shaders (curvature, beam, aperture mask) on the raw frame, in Settings → Video. Not yet checked on screen
+- [ ] CRT/scanline filters: Scanlines and CRT shaders (curvature, beam, aperture mask) on the raw frame, in Settings â†’ Video. Not yet checked on screen
 - [ ] Per-game settings overrides: scaling, filter, rewind, rewind length and core options per game (`overrides/<game>.ini`), from the details panel or the in-game menu (F10). Unit tested (resolution, persistence, core option overrides reach the core); not yet checked in the app
 - [ ] Couch mode: full-screen library with big tiles and shelves, pad or arrow keys (F12 or Start on a pad). Not yet checked in the app
 
@@ -74,11 +74,13 @@ Each phase ends with something playable.
 - [x] Verified with Super Mario 64 from a zip: boots, walks with the arrow keys, C buttons move the camera, save / load state, rewind (retried until the core can save a state), and a GameShark cheat
 - [x] Library fixes found on the real collection: multi-disc titles keep "(Disc N)"; loose title matching for GoodTools-named and multi-disc games (3,179 of 4,100 games identified, up from 1,999)
 - [x] `scripts/check-roms.ps1` + `romcheck`: runs every game in a folder headless and lists the ones that don't start. Genesis collection: 721 of 723 show a picture; the two that don't are the Sega Channel cartridge and an unlicensed bootleg
-- [x] Whole N64 collection checked with `romcheck` (OpenGL and zips supported): all 47 games start and show a picture (Pokémon Stadium 2 after a long black intro). N64 ROMs with odd extensions (`.rom`) inside archives are recognized by their header. All 47 are identified and all 47 have cheats
+- [x] Whole N64 collection checked with `romcheck` (OpenGL and zips supported): all 47 games start and show a picture (PokÃ©mon Stadium 2 after a long black intro). N64 ROMs with odd extensions (`.rom`) inside archives are recognized by their header. All 47 are identified and all 47 have cheats
 - [x] Cheat coverage across the library (`cheatcoverage` tool): Genesis 690 / 723, NES 818 / 1,090, TurboGrafx-16 1,130 / 2,232, PS1 5 / 5, N64 47 / 47. Cheat files with alternate titles (`A _ B`) and GoodTools-style file names now match; most of the rest have no cheats in libretro's collection
 - [x] Box art for the whole library: each system's list of available covers is fetched once (GitHub API, cached 30 days), so revisions, other regions and unidentified games (by file name) get the closest cover; linked duplicates in the thumbnail repos are followed; every cover downloads in the background after loading instead of only when scrolled to. Coverage: N64 47 / 47, PS1 5 / 5, NES 995 / 1,090, Genesis 701 / 723, TurboGrafx-16 1,377 / 2,232 (the rest are mostly unidentified dumps, hacks and translations)
 - [x] Covers: file-name lookup when the database name has no cover, "and" matches "&", and hand-picked covers for renamed games; 96 of 1,840 games still have none (pirate, homebrew, prototypes and test carts the cover collection lacks)
 - [x] User manual: `docs/MANUAL.md`, built into the app as a Help page (F1 or ?) that also shows the player's current controls, saved as PDF from that page or with `--export-manual` (`docs/Game Time manual.pdf`)
+- [x] Multi-disc games stored one file per disc (zipped or not) are grouped into one library entry and started together from a generated `.m3u`, so F8 swaps discs; the set's memory card starts from the newest single-disc save. Verified with Final Fantasy VII: SwanStation sees 3 discs and keeps running on Disc 2 after a swap (headless `romcheck`)
+- [x] PS1 collection: 12 games (Final Fantasy VII on 3 discs, Dragon Warrior VII on 2), all identified, all with covers, all start (headless); 9 have cheats
 - [ ] Only Super Mario 64 played by hand; the rest of N64 is checked headless. Rumble / Transfer Pak only via the core options menu; gamepad analog input not yet tried with a real pad
 - [ ] Run-ahead
 - [ ] RetroAchievements (rcheevos)

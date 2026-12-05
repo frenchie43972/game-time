@@ -99,6 +99,7 @@ private:
     QNetworkAccessManager m_network; // cheat library download
     bool m_cheatDownloadBusy = false;
     GameListModel m_games;
+    QHash<qint64, QStringList> m_discSets; // shown game id -> every disc's file, for multi-disc games
     QList<gt::FolderRecord> m_folders;
     QString m_busyText;
     int m_scanDone = 0;

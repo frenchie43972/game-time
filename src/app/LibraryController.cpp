@@ -5,6 +5,7 @@
 #include "cheats/CheatLibrary.h"
 #include "library/Archive.h"
 #include "library/Bios.h"
+#include "library/DiscSet.h"
 #include "library/Systems.h"
 
 #include <QDateTime>
@@ -93,13 +94,22 @@ void LibraryController::reload()
 {
     m_folders = m_db.folders();
     QList<GameListModel::Item> items;
-    const QList<gt::GameRecord> games = m_db.games();
-    items.reserve(games.size());
+    // Multi-disc games are listed once; playing one starts all its discs.
+    const QList<gt::DiscSet> sets = gt::groupDiscSets(m_db.games());
+    items.reserve(sets.size());
+    m_discSets.clear();
     QList<const gt::GameRecord *> needArt;
-    for (const gt::GameRecord &g : games) {
+    for (const gt::DiscSet &set : sets) {
+        const gt::GameRecord &g = set.first;
         items.append({g, m_boxArt.cachedPath(g.system, coverName(g))});
         if (items.last().boxArt.isEmpty())
             needArt << &g;
+        if (set.discs.size() > 1) {
+            QStringList paths;
+            for (const gt::GameRecord &d : set.discs)
+                paths << d.path;
+            m_discSets.insert(g.id, paths);
+        }
     }
     m_games.setItems(std::move(items));
     // Fetch every missing cover in the background, not just the ones scrolled
@@ -238,7 +248,8 @@ void LibraryController::setFavorite(qint64 gameId, bool favorite)
 void LibraryController::play(qint64 gameId)
 {
     if (const GameListModel::Item *item = m_games.item(gameId))
-        m_gameController->openRom(item->game.path, item->game.system, item->game.databaseName);
+        m_gameController->openRom(item->game.path, item->game.system, item->game.databaseName,
+                                  m_discSets.value(gameId));
 }
 
 void LibraryController::requestBoxArt(qint64 gameId)
