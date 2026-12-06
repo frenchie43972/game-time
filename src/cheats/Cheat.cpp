@@ -10,8 +10,17 @@ QStringList codeParts(const QString &code)
     QStringList parts;
     for (const QString &part : code.split(separators, Qt::SkipEmptyParts)) {
         const QString trimmed = part.trimmed();
-        if (!trimmed.isEmpty())
-            parts << trimmed;
+        if (trimmed.isEmpty())
+            continue;
+        // libretro's PS1 (and some other) cheat files join the address and the value
+        // with '+' too ("80144F50+FFFF"): put those pairs back together as one line.
+        static const QRegularExpression value(QStringLiteral("^[0-9A-Fa-f]{4}$"));
+        static const QRegularExpression address(QStringLiteral("^[0-9A-Fa-f]{8}$"));
+        if (!parts.isEmpty() && value.match(trimmed).hasMatch() && address.match(parts.last()).hasMatch()) {
+            parts.last() += u' ' + trimmed;
+            continue;
+        }
+        parts << trimmed;
     }
     return parts;
 }
@@ -50,14 +59,51 @@ CheatPlan planCheats(const QList<Cheat> &cheats)
     for (const Cheat &cheat : cheats) {
         if (!cheat.enabled)
             continue;
+        // GameShark-style lines ("8001040C 03E7": PS1, N64) can depend on each other:
+        // a slide (50...) or condition (D0...) line acts on the line after it, so
+        // such a cheat goes to the core whole, lines joined with '+' as libretro
+        // expects. Other codes (Game Genie and the like) go one per index.
+        static const QRegularExpression gameShark(QStringLiteral("^[0-9A-Fa-f]{8} [0-9A-Fa-f]{4}$"));
+        QStringList coreParts;
+        bool whole = false;
         for (const QString &part : codeParts(cheat.code)) {
-            if (const auto write = parseRamWrite(part))
+            if (const auto write = parseRamWrite(part)) {
                 plan.ramWrites << *write;
-            else
-                plan.coreCodes << part.toUtf8();
+                continue;
+            }
+            coreParts << part;
+            whole = whole || gameShark.match(part).hasMatch();
         }
+        if (whole)
+            plan.coreCodes << coreParts.join(u'+').toUtf8();
+        else
+            for (const QString &part : std::as_const(coreParts))
+                plan.coreCodes << part.toUtf8();
     }
     return plan;
+}
+
+QString codeFormatProblem(const QString &code, const QString &systemId, const QString &systemName)
+{
+    if (systemId == u"n64" || systemId == u"psx")
+        return {};
+    static const QRegularExpression gameShark(QStringLiteral("^[0-9A-Fa-f]{8} [0-9A-Fa-f]{4}$"));
+    bool found = false;
+    for (const QString &part : codeParts(code))
+        found = found || gameShark.match(part).hasMatch();
+    if (!found)
+        return {};
+    QString use;
+    if (systemId == u"nes")
+        use = QStringLiteral("Game Genie codes (6 or 8 letters, like SZVXASVK) or RAM codes (like RAM:066D=FF)");
+    else if (systemId == u"snes")
+        use = QStringLiteral("Game Genie codes (like DD62-6DAD), Pro Action Replay codes (like 7E0DBF09) or RAM codes");
+    else if (systemId == u"genesis" || systemId == u"segacd" || systemId == u"mastersystem" || systemId == u"gamegear")
+        use = QStringLiteral("Game Genie codes (like ATBT-AA4G), Action Replay codes (like FFFE10:0009) or RAM codes");
+    else
+        use = QStringLiteral("RAM codes (like RAM:066D=FF), which memory search can make for you");
+    return QStringLiteral("That looks like a GameShark code for N64 or PlayStation games, so it won't work here. "
+                          "%1 games use %2.").arg(systemName, use);
 }
 
 void applyRamWrites(const QList<RamWrite> &writes, uint8_t *ram, size_t size)

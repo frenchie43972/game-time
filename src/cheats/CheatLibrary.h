@@ -10,6 +10,9 @@ namespace gt::cheatlibrary {
 QString libraryDir();
 QString downloadUrl();
 bool isInstalled();
+// Cheat files that ship with Game Time for games libretro's collection lacks,
+// laid out the same way (data/cheats/<system>/<game>.cht). Empty if not found.
+QString bundledDir();
 
 // The .cht file for a game: the exact database name first, then the closest
 // title (ignoring punctuation, "The", and tags like [!]), preferring the same

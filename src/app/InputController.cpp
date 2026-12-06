@@ -280,7 +280,7 @@ void InputController::trigger(Action action)
     case Action::Fullscreen: emit m_game->fullscreenToggleRequested(); break;
     case Action::GameMenu: emit gameMenuRequested(); break;
     case Action::Cheats: emit m_game->cheatsRequested(); break;
-    case Action::Quit: m_game->closeGame(); break;
+    case Action::Quit: m_game->requestLeave(); break;
     default: break;
     }
 }

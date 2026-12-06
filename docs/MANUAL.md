@@ -100,6 +100,8 @@ These are the default controls. Every one can be changed (see section 12), and t
 | Reset the game | Ctrl+R | none |
 | Back to the library | Esc | Start |
 
+**Leaving a game.** Esc (or Back + Start) asks **Leave game?** with three choices: **Save state and leave** (saves to the current slot first), **Leave**, or **Cancel**. Your in-game save is always kept. To go straight back without the question, turn off **Settings → Controls → Ask before leaving a game**.
+
 In the library: **F1** opens this manual, **F12** opens couch mode.
 
 ## 5. Save states and battery saves
@@ -125,13 +127,17 @@ Rewind is on by default and keeps 20 seconds. Change it in **Settings → Rewind
 
 Press **F9** in a game to open the cheat menu. The game pauses while it's open.
 
-**Ready-made cheats.** The first time you play a game, Game Time looks it up in libretro's cheat collection and adds its cheats to the menu, **all switched off**. A message says how many it found. Turn any of them on with its switch, and off again the same way.
+**Ready-made cheats.** The first time you play a game, Game Time looks it up in libretro's cheat collection and adds its cheats to the menu, **all switched off**. A message says how many it found. Turn any of them on with its switch, and off again the same way. A few games libretro's collection doesn't cover (SaGa Frontier and SaGa Frontier 2) get cheats that come with Game Time instead.
 
-**Adding a code.** Click **Add cheat**, give it a name and type the code. Game Genie, GameShark, Action Replay and raw codes all work: the core decodes them. Several codes for one cheat go on one line joined with `+`.
+**Adding a code.** Click **Add cheat**, give it a name and type the code. Game Genie, GameShark, Action Replay and raw codes all work: the core decodes them. Several codes for one cheat go on one line joined with `+`, or one per line.
+
+Codes are made for one system: a GameShark code like `8111A7C4 03E7` only works on N64 and PlayStation games. If you type one into, say, an NES game, Game Time says so and tells you what that system uses instead (NES: Game Genie codes like `SZVXASVK`, or RAM codes like `RAM:066D=FF`).
 
 **Importing a .cht file.** Click **Import .cht…** to add cheats from a libretro `.cht` file. Duplicates are skipped.
 
-Cheats are saved per game and switched back on the next time it starts.
+Cheats are saved per game. They all switch off when you leave the game, so every game starts clean: open F9 and switch on the ones you want.
+
+**What a cheat does isn't always visible right away.** "Infinite Rupee" in The Legend of Zelda, for example, stops rupees from going down when you spend them; it doesn't add any. Try spending some to see it work.
 
 **Tip:** some games check their own ROM when they start (Sonic the Hedgehog on Genesis is one) and show a red or blank screen if a Game Genie code is already on. Start the game first, then turn the cheat on after the title screen.
 

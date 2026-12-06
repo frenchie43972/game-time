@@ -1,0 +1,121 @@
+cheats = 30
+
+cheat0_desc = "Infinite chips (money)"
+cheat0_code = "800103D4+FFFF"
+cheat0_enable = false
+
+cheat1_desc = "Max chips (money)"
+cheat1_code = "800103D4+423F+800103D6+000F"
+cheat1_enable = false
+
+cheat2_desc = "Infinite crowns"
+cheat2_code = "800107F8+FFFF"
+cheat2_enable = false
+
+cheat3_desc = "Max crowns"
+cheat3_code = "800107F8+423F+800107FA+000F"
+cheat3_enable = false
+
+cheat4_desc = "Infinite items, all slots"
+cheat4_code = "50004002+0000+3001009D+00FF"
+cheat4_enable = false
+
+cheat5_desc = "Have all arts"
+cheat5_code = "50001F01+0000+3001003C+FFFF"
+cheat5_enable = false
+
+cheat6_desc = "All characters: infinite HP"
+cheat6_code = "50001F70+0000+8001040C+03E7"
+cheat6_enable = false
+
+cheat7_desc = "All characters: max HP"
+cheat7_code = "50001F70+0000+8001040E+03E7"
+cheat7_enable = false
+
+cheat8_desc = "All characters: infinite LP"
+cheat8_code = "50001F70+0000+30010410+00FF"
+cheat8_enable = false
+
+cheat9_desc = "All characters: max LP"
+cheat9_code = "50001F70+0000+30010411+00FF"
+cheat9_enable = false
+
+cheat10_desc = "All characters: infinite WP"
+cheat10_code = "50001F70+0000+30010414+00FF"
+cheat10_enable = false
+
+cheat11_desc = "All characters: max WP"
+cheat11_code = "50001F70+0000+30010415+00FF"
+cheat11_enable = false
+
+cheat12_desc = "All characters: max WP recovery"
+cheat12_code = "50001F70+0000+30010417+0063"
+cheat12_enable = false
+
+cheat13_desc = "All characters: infinite SP"
+cheat13_code = "50001F70+0000+30010418+00FF"
+cheat13_enable = false
+
+cheat14_desc = "All characters: max SP"
+cheat14_code = "50001F70+0000+30010419+00FF"
+cheat14_enable = false
+
+cheat15_desc = "All characters: max SP recovery"
+cheat15_code = "50001F70+0000+3001041B+0063"
+cheat15_enable = false
+
+cheat16_desc = "All characters: max crowns"
+cheat16_code = "50001F70+0000+80010408+423F+50001F70+0000+8001040A+000F"
+cheat16_enable = false
+
+cheat17_desc = "All characters: max Martial arts level"
+cheat17_code = "50001F70+0000+3001041D+00E3"
+cheat17_enable = false
+
+cheat18_desc = "All characters: max Sword arts level"
+cheat18_code = "50001F70+0000+3001041E+00E3"
+cheat18_enable = false
+
+cheat19_desc = "All characters: max Axe arts level"
+cheat19_code = "50001F70+0000+3001041F+00E3"
+cheat19_enable = false
+
+cheat20_desc = "All characters: max Staff arts level"
+cheat20_code = "50001F70+0000+30010420+00E3"
+cheat20_enable = false
+
+cheat21_desc = "All characters: max Spear arts level"
+cheat21_code = "50001F70+0000+30010421+00E3"
+cheat21_enable = false
+
+cheat22_desc = "All characters: max Bow arts level"
+cheat22_code = "50001F70+0000+30010422+00E3"
+cheat22_enable = false
+
+cheat23_desc = "All characters: max Tree arts level"
+cheat23_code = "50001F70+0000+30010424+00E3"
+cheat23_enable = false
+
+cheat24_desc = "All characters: max Stone arts level"
+cheat24_code = "50001F70+0000+30010425+00E3"
+cheat24_enable = false
+
+cheat25_desc = "All characters: max Fire arts level"
+cheat25_code = "50001F70+0000+30010426+00E3"
+cheat25_enable = false
+
+cheat26_desc = "All characters: max Water arts level"
+cheat26_code = "50001F70+0000+30010427+00E3"
+cheat26_enable = false
+
+cheat27_desc = "All characters: max Tone arts level"
+cheat27_code = "50001F70+0000+30010428+00E3"
+cheat27_enable = false
+
+cheat28_desc = "All characters: max Beast arts level"
+cheat28_code = "50001F70+0000+30010429+00E3"
+cheat28_enable = false
+
+cheat29_desc = "All characters: equipped items never break"
+cheat29_code = "50001F70+0000+3001043D+00FF+50001F70+0000+3001043F+00FF+50001F70+0000+30010441+00FF+50001F70+0000+30010443+00FF+50001F70+0000+30010445+00FF+50001F70+0000+30010447+00FF"
+cheat29_enable = false

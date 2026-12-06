@@ -79,6 +79,25 @@ private slots:
         QCOMPARE(gt::normalizeCode(QStringLiteral("8009C6E4 0FFF\nRFAA-A6VR")),
                  QStringLiteral("8009C6E4 0FFF+RFAA-A6VR"));
         QCOMPARE(gt::normalizeCode(QStringLiteral(" + \n ")), QString());
+        // libretro's PS1 files join address and value with '+': each pair stays one line.
+        QCOMPARE(gt::codeParts(QStringLiteral("80012808+967F+8001280A+0098")),
+                 (QStringList{"80012808 967F", "8001280A 0098"}));
+        QCOMPARE(gt::codeParts(QStringLiteral("8009C6E4 0FFF+D012C008+000F")),
+                 (QStringList{"8009C6E4 0FFF", "D012C008 000F"}));
+    }
+
+    void flagsCodesForOtherSystems()
+    {
+        // A GameShark line typed into an NES game: explain what NES games use.
+        const QString nes = gt::codeFormatProblem(QStringLiteral("8111A7C4 03E7+8133F1DE 03E7"), "nes", "NES");
+        QVERIFY(nes.contains("GameShark"));
+        QVERIFY(nes.contains("Game Genie"));
+        QVERIFY(gt::codeFormatProblem(QStringLiteral("8111A7C4 03E7"), "n64", "N64").isEmpty());
+        QVERIFY(gt::codeFormatProblem(QStringLiteral("80012808+967F"), "psx", "PS1").isEmpty());
+        QVERIFY(gt::codeFormatProblem(QStringLiteral("SZVXASVK"), "nes", "NES").isEmpty());
+        QVERIFY(gt::codeFormatProblem(QStringLiteral("RAM:066D=FF"), "nes", "NES").isEmpty());
+        QVERIFY(gt::codeFormatProblem(QStringLiteral("ATBT-AA4G+FFFE10:0009"), "genesis", "Genesis").isEmpty());
+        QVERIFY(gt::codeFormatProblem(QStringLiteral("7E0DBF09"), "snes", "SNES").isEmpty());
     }
 
     void parsesRamWrites()
@@ -105,6 +124,9 @@ private slots:
         };
         const gt::CheatPlan plan = gt::planCheats(cheats);
         QCOMPARE(plan.coreCodes, (QList<QByteArray>{"SXIOPO", "APZLGG", "GOSSIP"}));
+        // GameShark lines of one cheat stay together (a slide line acts on the next).
+        const gt::CheatPlan gs = gt::planCheats({{"All HP", "50001F70+0000+8001040C+03E7", true}, {"Gold", "80012808 967F", true}});
+        QCOMPARE(gs.coreCodes, (QList<QByteArray>{"50001F70 0000+8001040C 03E7", "80012808 967F"}));
         QCOMPARE(plan.ramWrites, (QList<gt::RamWrite>{{0x10, 9, 1}}));
     }
 

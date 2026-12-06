@@ -66,6 +66,7 @@ Each phase ends with something playable.
 - [ ] App icon and Windows version info
 - [ ] Installer (Inno Setup): Start Menu and desktop shortcuts, uninstaller; portable zip as an alternative
 - [ ] `scripts/package.ps1` that builds both in one step
+- [ ] Ship `data/cheats` next to `GameTime.exe` (Game Time's own cheat files)
 - [ ] Verified on a clean setup (nothing borrowed from the dev machine)
 
 ## Phase 7: N64 and extras
@@ -80,7 +81,11 @@ Each phase ends with something playable.
 - [x] Covers: file-name lookup when the database name has no cover, "and" matches "&", and hand-picked covers for renamed games; 96 of 1,840 games still have none (pirate, homebrew, prototypes and test carts the cover collection lacks)
 - [x] User manual: `docs/MANUAL.md`, built into the app as a Help page (F1 or ?) that also shows the player's current controls, saved as PDF from that page or with `--export-manual` (`docs/Game Time manual.pdf`)
 - [x] Multi-disc games stored one file per disc (zipped or not) are grouped into one library entry and started together from a generated `.m3u`, so F8 swaps discs; the set's memory card starts from the newest single-disc save. Verified with Final Fantasy VII: SwanStation sees 3 discs and keeps running on Disc 2 after a swap (headless `romcheck`)
-- [x] PS1 collection: 12 games (Final Fantasy VII on 3 discs, Dragon Warrior VII on 2), all identified, all with covers, all start (headless); 9 have cheats
+- [x] PS1 cheats fixed: libretro's PS1 files write `address+value`, which Game Time split into two broken codes; pairs are rejoined, and GameShark-style cheats (PS1, N64) now reach the core whole, so slide (`50...`) and condition (`D0...`) lines work. Verified headless by reading RAM: SaGa Frontier credits, SaGa Frontier 2 "all characters" HP (slide code), Super Mario 64 two-line lives code
+- [x] Game Time's own cheat files (`data/cheats`, used when libretro's collection has none): SaGa Frontier (15 cheats) and SaGa Frontier 2 (30), from almarsguides.com's NTSC-U CodeBreaker / Action Replay lists
+- [x] Fixes from the first hands-on test: N64 games no longer crash when you leave them (the core's `retro_deinit` ran after its OpenGL context was gone; now it runs first, as in RetroArch; all 47 N64 games verified to close and start again in one session with `romcheck` + `GT_RELOAD`); the details panel closes when a game starts; cheats switch off when you leave a game; GameShark codes typed into a system that can't use them get an explanation; Esc asks "Leave game?" (save state and leave / leave / cancel; can be turned off)
+- [x] Library cleanup: 247 pirate, prototype, homebrew/demo and unlicensed games deleted (131 + 73 NES, 14 + 4 Genesis, 25 TurboGrafx-16), logged in `D:\Game Time - removed\deleted-files.csv`. Cheat coverage after: Genesis 681 / 705, NES 666 / 739, TurboGrafx-16 84 / 98, PS1 11 / 13, N64 47 / 47
+- [x] PS1 collection: 12 games (Final Fantasy VII on 3 discs, Dragon Warrior VII on 2), all identified, all with covers, all start (headless); 11 of the 13 disc files have cheats (all but Dragon Warrior VII)
 - [ ] Only Super Mario 64 played by hand; the rest of N64 is checked headless. Rumble / Transfer Pak only via the core options menu; gamepad analog input not yet tried with a real pad
 - [ ] Run-ahead
 - [ ] RetroAchievements (rcheevos)

@@ -27,6 +27,7 @@ GameController::GameController(QObject *parent)
     const QSettings settings(gt::paths::settingsFile(), QSettings::IniFormat);
     m_scaleMode = ScaleMode(std::clamp(settings.value("video/scaleMode", int(Integer)).toInt(), 0, 2));
     m_fullscreenOnStart = settings.value("video/fullscreenOnStart", false).toBool();
+    m_confirmLeave = settings.value("general/confirmLeave", true).toBool();
     m_volume = std::clamp(settings.value("audio/volume", 100).toInt(), 0, 100);
     m_audio.setVolume(float(m_volume) / 100.0f);
 
@@ -232,6 +233,28 @@ void GameController::reset()
         m_session.reset();
 }
 
+void GameController::requestLeave()
+{
+    if (m_running && m_confirmLeave)
+        emit leaveRequested();
+    else
+        closeGame();
+}
+
+void GameController::saveStateAndClose()
+{
+    if (!m_running) {
+        closeGame();
+        return;
+    }
+    m_session.saveState(m_slot);
+    // Commands run in order on the emulation thread: once this one runs, the
+    // state is on disk and the game can stop.
+    m_session.runOnCore([this](gt::LibretroCore &) {
+        QMetaObject::invokeMethod(this, [this] { closeGame(); }, Qt::QueuedConnection);
+    });
+}
+
 void GameController::saveState()
 {
     if (m_running)
@@ -333,6 +356,15 @@ void GameController::setVolume(int volume)
     m_audio.setVolume(float(volume) / 100.0f);
     QSettings(gt::paths::settingsFile(), QSettings::IniFormat).setValue("audio/volume", volume);
     emit volumeChanged();
+}
+
+void GameController::setConfirmLeave(bool enabled)
+{
+    if (enabled == m_confirmLeave)
+        return;
+    m_confirmLeave = enabled;
+    QSettings(gt::paths::settingsFile(), QSettings::IniFormat).setValue("general/confirmLeave", enabled);
+    emit confirmLeaveChanged();
 }
 
 void GameController::setFullscreenOnStart(bool enabled)

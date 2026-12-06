@@ -87,6 +87,8 @@ private:
     void persistAndApply();
     void loadFromLibrary();
     static QString cheatFolderFor(const QString &systemId);
+    static bool switchAllOff(QList<gt::Cheat> &cheats);
+    QString formatProblem(const QString &code) const;
     void apply();
     void requestSnapshot(SnapshotUse use, Compare compare = Equal, quint16 value = 0);
     void onSnapshot(quint64 generation, SnapshotUse use, Compare compare, quint16 value, const QByteArray &ram);

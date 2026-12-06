@@ -22,6 +22,7 @@ int main(int argc, char **argv)
 {
     QCoreApplication app(argc, argv);
     const QStringList args = app.arguments();
+    const QString bundled = gt::cheatlibrary::bundledDir();
     if (args.size() < 3) {
         std::fprintf(stderr, "usage: cheatcoverage <gametime.db> <cheat-library dir> [unmatched.txt]\n");
         return 2;
@@ -53,7 +54,9 @@ int main(int argc, char **argv)
         ++c.games;
         if (!dbName.isEmpty())
             ++c.named;
-        const QString cht = gt::cheatlibrary::findChtFile(args[2], folder, dbName, QFileInfo(path).completeBaseName());
+        QString cht = gt::cheatlibrary::findChtFile(args[2], folder, dbName, QFileInfo(path).completeBaseName());
+        if (cht.isEmpty() && !bundled.isEmpty()) // cheat files shipped with Game Time
+            cht = gt::cheatlibrary::findChtFile(bundled, folder, dbName, QFileInfo(path).completeBaseName());
         if (!cht.isEmpty())
             ++c.withCheats;
         else if (unmatched.device())

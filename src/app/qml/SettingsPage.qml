@@ -313,6 +313,14 @@ Item {
             Section {
                 title: "Controls"
                 description: "Keyboard and gamepad buttons for player 1, and hotkeys. A second gamepad plays as player 2."
+                SettingRow {
+                    label: "Ask before leaving a game"
+                    hint: "Esc (or Back + Start) asks whether to save a state first. Off: it goes straight back to the library."
+                    Switch {
+                        checked: GameController.confirmLeave
+                        onToggled: GameController.confirmLeave = checked
+                    }
+                }
                 ControlsSettings {}
             }
 

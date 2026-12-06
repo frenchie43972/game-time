@@ -74,10 +74,12 @@ void LibretroCore::unload()
         }
         if (m_gameLoaded)
             m_api.unload_game();
-        if (m_hwEnabled && m_frontend)
-            m_frontend->hwDestroy();
+        // retro_deinit can still touch the core's OpenGL objects (Mupen64Plus-Next
+        // does), so the context goes only after it, as in RetroArch.
         if (m_initialized)
             m_api.deinit();
+        if (m_hwEnabled && m_frontend)
+            m_frontend->hwDestroy();
         m_lib.unload();
     }
     if (s_active == this)

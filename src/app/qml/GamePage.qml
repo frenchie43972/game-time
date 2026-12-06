@@ -192,6 +192,106 @@ Rectangle {
         }
     }
 
+    // "Leave game?" (Esc / Back + Start, unless turned off in Settings → Controls)
+    Connections {
+        target: GameController
+        function onLeaveRequested() { leave.open = true }
+    }
+    Rectangle {
+        id: leave
+        property bool open: false
+        property bool wasPaused: false
+        property bool leaving: false   // don't resume the game on the way out
+        anchors.fill: parent
+        color: "#b3000000"
+        visible: open
+        z: 11
+
+        function cancel() { open = false }
+        onOpenChanged: {
+            Input.uiNavigation = open
+            if (open) {
+                leaving = false
+                wasPaused = GameController.paused
+                if (!wasPaused) GameController.togglePause()
+                saveLeave.forceActiveFocus(Qt.TabFocusReason)
+            } else {
+                if (!leaving && !wasPaused && GameController.paused) GameController.togglePause()
+                view.forceActiveFocus()
+            }
+        }
+        Connections {
+            target: GameController
+            function onRunningChanged() { if (!GameController.running) leave.open = false }
+        }
+
+        MouseArea { anchors.fill: parent; onClicked: leave.cancel() }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.min(520, root.width - 32)
+            height: box.implicitHeight + 40
+            radius: 12
+            color: Theme.surface
+            border.width: 1
+            border.color: Theme.border
+            MouseArea { anchors.fill: parent }
+
+            Column {
+                id: box
+                x: 20; y: 20
+                width: parent.width - 40
+                spacing: 10
+                Keys.onEscapePressed: leave.cancel()
+
+                Text {
+                    text: "Leave " + GameController.title + "?"
+                    width: parent.width
+                    color: Theme.text
+                    font.pixelSize: 17
+                    font.weight: Font.DemiBold
+                    wrapMode: Text.Wrap
+                }
+                Text {
+                    width: parent.width
+                    text: "Your in-game save is kept either way. Progress since you last saved in the game is lost "
+                          + "unless you save a state (slot " + GameController.slot + ")."
+                    color: Theme.textMuted
+                    font.pixelSize: 13
+                    wrapMode: Text.Wrap
+                }
+                Item { width: 1; height: 4 }
+                Row {
+                    spacing: 8
+                    anchors.right: parent.right
+                    AppButton {
+                        id: saveLeave
+                        primary: true
+                        text: "Save state and leave"
+                        KeyNavigation.right: justLeave
+                        Keys.onEscapePressed: leave.cancel()
+                        onClicked: { leave.leaving = true; leave.open = false; GameController.saveStateAndClose() }
+                    }
+                    AppButton {
+                        id: justLeave
+                        text: "Leave"
+                        KeyNavigation.left: saveLeave
+                        KeyNavigation.right: stay
+                        Keys.onEscapePressed: leave.cancel()
+                        onClicked: { leave.leaving = true; leave.open = false; GameController.closeGame() }
+                    }
+                    AppButton {
+                        id: stay
+                        text: "Cancel"
+                        KeyNavigation.left: justLeave
+                        Keys.onEscapePressed: leave.cancel()
+                        onClicked: leave.cancel()
+                    }
+                }
+            }
+        }
+    }
+
     // Cheat menu (F9)
     CheatsPanel {
         id: cheatsPanel

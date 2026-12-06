@@ -51,6 +51,10 @@ void CheatController::onGameStarted()
     m_storePath = gt::cheatstore::pathFor(m_session->coreName(), m_session->gameName());
     m_cheats = gt::cheatstore::load(m_storePath);
     const bool firstRun = !QFileInfo::exists(m_storePath);
+    // Every game starts with its cheats off (they're switched off on leaving a
+    // game too; this also covers a game that ended in a crash).
+    if (switchAllOff(m_cheats))
+        gt::cheatstore::save(m_storePath, m_cheats);
     m_search.clear();
     m_searchBusy = false;
     m_ramSize = -1;
@@ -61,11 +65,19 @@ void CheatController::onGameStarted()
 
     apply();
     requestSnapshot(SnapshotUse::RamSize);
-    const auto enabled = std::count_if(m_cheats.cbegin(), m_cheats.cend(), [](const gt::Cheat &c) { return c.enabled; });
-    if (enabled > 0)
-        emit message(enabled == 1 ? QStringLiteral("1 cheat on") : QStringLiteral("%1 cheats on").arg(enabled));
-    else if (firstRun)
+    if (firstRun)
         loadFromLibrary();
+}
+
+// Turns every cheat off; true if any was on.
+bool CheatController::switchAllOff(QList<gt::Cheat> &cheats)
+{
+    bool changed = false;
+    for (gt::Cheat &cheat : cheats) {
+        changed = changed || cheat.enabled;
+        cheat.enabled = false;
+    }
+    return changed;
 }
 
 QString CheatController::cheatFolderFor(const QString &systemId)
@@ -80,10 +92,15 @@ QString CheatController::cheatFolderFor(const QString &systemId)
 void CheatController::loadFromLibrary()
 {
     GameController *game = GameController::instance();
-    if (!game || !gt::cheatlibrary::isInstalled())
+    if (!game)
         return;
-    const QString file = gt::cheatlibrary::findChtFile(gt::cheatlibrary::libraryDir(), cheatFolderFor(game->systemId()),
-                                                       game->databaseName(), m_session->gameName());
+    const QString folder = cheatFolderFor(game->systemId());
+    QString file;
+    if (gt::cheatlibrary::isInstalled())
+        file = gt::cheatlibrary::findChtFile(gt::cheatlibrary::libraryDir(), folder, game->databaseName(),
+                                             m_session->gameName());
+    if (const QString bundled = gt::cheatlibrary::bundledDir(); file.isEmpty() && !bundled.isEmpty())
+        file = gt::cheatlibrary::findChtFile(bundled, folder, game->databaseName(), m_session->gameName());
     if (file.isEmpty())
         return;
     QList<gt::Cheat> found = gt::readChtFile(file);
@@ -99,6 +116,8 @@ void CheatController::loadFromLibrary()
 
 void CheatController::onGameStopped()
 {
+    if (!m_storePath.isEmpty() && switchAllOff(m_cheats))
+        gt::cheatstore::save(m_storePath, m_cheats);
     ++m_generation;
     m_available = false;
     m_cheats.clear();
@@ -121,6 +140,15 @@ QVariantList CheatController::cheats() const
     return list;
 }
 
+QString CheatController::formatProblem(const QString &code) const
+{
+    GameController *game = GameController::instance();
+    if (!game)
+        return {};
+    const gt::SystemInfo *system = gt::systemById(game->systemId());
+    return gt::codeFormatProblem(code, game->systemId(), system ? system->shortName : QStringLiteral("This system's"));
+}
+
 QString CheatController::addCheat(const QString &description, const QString &code)
 {
     if (!m_available)
@@ -128,6 +156,8 @@ QString CheatController::addCheat(const QString &description, const QString &cod
     const QString normalized = gt::normalizeCode(code);
     if (normalized.isEmpty())
         return QStringLiteral("Enter a code");
+    if (const QString problem = formatProblem(normalized); !problem.isEmpty())
+        return problem;
     m_cheats.append({description.trimmed().isEmpty() ? normalized : description.trimmed(), normalized, true});
     persistAndApply();
     return {};
@@ -140,6 +170,8 @@ QString CheatController::updateCheat(int index, const QString &description, cons
     const QString normalized = gt::normalizeCode(code);
     if (normalized.isEmpty())
         return QStringLiteral("Enter a code");
+    if (const QString problem = formatProblem(normalized); !problem.isEmpty())
+        return problem;
     m_cheats[index].description = description.trimmed().isEmpty() ? normalized : description.trimmed();
     m_cheats[index].code = normalized;
     persistAndApply();

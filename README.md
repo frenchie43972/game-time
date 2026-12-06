@@ -41,7 +41,7 @@ You can also open a single game with **Open game file…**, drag a file onto the
 
 Folders can be added from the command line too: `GameTime.exe --add-folder "D:\Games\N64"` (repeatable).
 
-**Cheats:** the first scan also downloads libretro's cheat collection. The first time a game starts, its cheats are loaded from it, all switched off: press **F9** to turn them on.
+**Cheats:** the first scan also downloads libretro's cheat collection. The first time a game starts, its cheats are loaded from it, all switched off: press **F9** to turn them on. Games the collection lacks can get cheat files shipped with Game Time in `data/cheats` (same layout: `<system>/<game>.cht`).
 
 ### Default controls
 
@@ -74,7 +74,7 @@ On a gamepad, hotkeys need **Back** held.
 | Cycle scaling: integer → fit → stretch | F3 | — |
 | Full screen | F11 or Alt+Enter | D-pad up |
 | Reset | Ctrl+R | — |
-| Back to the library (battery save is written) | Esc | Start |
+| Back to the library (asks first; battery save is written) | Esc | Start |
 
 The full **user manual** is in the app (**F1**, or **?** in the top bar, which also lists your current controls) and as a PDF: [docs/Game Time manual.pdf](docs/Game%20Time%20manual.pdf) (source: [docs/MANUAL.md](docs/MANUAL.md)).
 

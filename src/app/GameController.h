@@ -37,6 +37,8 @@ class GameController : public QObject {
     Q_PROPERTY(QStringList romNameFilters READ romNameFilters NOTIFY coresChanged)
     Q_PROPERTY(int volume READ volume WRITE setVolume NOTIFY volumeChanged)
     Q_PROPERTY(bool fullscreenOnStart READ fullscreenOnStart WRITE setFullscreenOnStart NOTIFY fullscreenOnStartChanged)
+    // Ask "Leave game?" when Esc (or Back + Start) is pressed in a game.
+    Q_PROPERTY(bool confirmLeave READ confirmLeave WRITE setConfirmLeave NOTIFY confirmLeaveChanged)
 
 public:
     enum ScaleMode { Integer, Fit, Stretch };
@@ -64,6 +66,10 @@ public:
     QString systemId() const { return m_systemId; }
     QString databaseName() const { return m_databaseName; }
     Q_INVOKABLE void closeGame();
+    // Saves a state in the current slot, then leaves the game once it's written.
+    Q_INVOKABLE void saveStateAndClose();
+    // The "back to library" hotkey: asks first when confirmLeave is on.
+    void requestLeave();
     Q_INVOKABLE void togglePause();
     Q_INVOKABLE void setPaused(bool paused);
     Q_INVOKABLE void reset();
@@ -92,6 +98,8 @@ public:
     void setVolume(int volume);
     bool fullscreenOnStart() const { return m_fullscreenOnStart; }
     void setFullscreenOnStart(bool enabled);
+    bool confirmLeave() const { return m_confirmLeave; }
+    void setConfirmLeave(bool enabled);
     void setFastForward(bool enabled);
 
 signals:
@@ -100,6 +108,8 @@ signals:
     void gameStopped(const QString &romPath, qint64 playedSeconds);
     void volumeChanged();
     void fullscreenOnStartChanged();
+    void confirmLeaveChanged();
+    void leaveRequested(); // show the "Leave game?" box
     void runningChanged();
     void loadingChanged();
     void pausedChanged();
@@ -126,6 +136,7 @@ private:
 
     int m_volume = 100;
     bool m_fullscreenOnStart = false;
+    bool m_confirmLeave = true;
 
     gt::CoreRegistry m_registry;
     gt::EmulationSession m_session;

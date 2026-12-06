@@ -47,6 +47,11 @@ std::optional<RamWrite> parseRamWrite(const QString &part);
 QString formatRamWrite(const RamWrite &write);
 // Enabled cheats only.
 CheatPlan planCheats(const QList<Cheat> &cheats);
+
+// Empty if the code can work on this system; otherwise a sentence saying why not
+// and what to use instead. Catches GameShark-style lines ("8111A7C4 03E7"),
+// which only the N64 and PlayStation cores read, typed in for another system.
+QString codeFormatProblem(const QString &code, const QString &systemId, const QString &systemName);
 // Writes that fall outside the RAM are skipped.
 void applyRamWrites(const QList<RamWrite> &writes, uint8_t *ram, size_t size);
 

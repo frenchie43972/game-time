@@ -9,6 +9,13 @@
 // "blank" means every sampled frame was a single color. Cores that render with
 // OpenGL (N64) get an offscreen context, like in the app. A crash ends the
 // process, so run one game per process (scripts/check-roms.ps1 does).
+//
+// Cheat check: set GT_CHEAT to a code (as stored in a .cht file, parts joined
+// with '+') and GT_PEEK to a hex system-RAM offset; romcheck turns the cheat on
+// before running and prints "peek <offset> <32-bit value>" at the end.
+// Set GT_RELOAD to also shut the core down, start the game again in the same
+// process and shut down again (what leaving a game and picking another does).
+#include "cheats/Cheat.h"
 #include "core/GlRenderer.h"
 #include "core/LibretroCore.h"
 #include "library/Archive.h"
@@ -124,12 +131,28 @@ int main(int argc, char **argv)
         std::printf("loadfail 0 0 %s\n", qPrintable(core.errorString()));
         return 1;
     }
+    const QString cheat = qEnvironmentVariable("GT_CHEAT");
+    if (!cheat.isEmpty()) {
+        const QList<QByteArray> codes = gt::planCheats({{QStringLiteral("check"), cheat, true}}).coreCodes; // as the app does
+        for (int i = 0; i < codes.size(); ++i)
+            core.cheatSet(unsigned(i), true, codes[i]);
+    }
     for (int i = 0; i < total; ++i) {
         frontend.sampleNext = (i % 30) == 29; // look at two frames a second
         core.run();
         ++frontend.frames;
     }
     std::printf("%s %d %d\n", frontend.maxColors > 1 ? "ok" : "blank", frontend.frames, frontend.maxColors);
+    bool peekOk = false;
+    if (const uint offset = qEnvironmentVariable("GT_PEEK").toUInt(&peekOk, 16); peekOk) {
+        const auto *ram = static_cast<const uchar *>(core.memoryData(RETRO_MEMORY_SYSTEM_RAM));
+        const size_t size = core.memorySize(RETRO_MEMORY_SYSTEM_RAM);
+        if (ram && offset + 4 <= size)
+            std::printf("peek %X %08X\n", offset,
+                        uint(ram[offset]) | uint(ram[offset + 1]) << 8 | uint(ram[offset + 2]) << 16 | uint(ram[offset + 3]) << 24);
+        else
+            std::printf("peek %X unavailable\n", offset);
+    }
     // Multi-disc playlists: check the core sees every disc and can change to the next.
     if (const int discs = core.discCount(); discs > 1) {
         const bool switched = core.switchDisc(1);
@@ -138,7 +161,25 @@ int main(int argc, char **argv)
         std::printf("discs %d switched %s current %d\n", discs, switched ? "yes" : "no", core.currentDisc() + 1);
     }
     std::fflush(stdout);
-    // Skip shutting the core down: some (Mupen64Plus-Next) crash in unload
-    // without a window, and the result is already printed.
+    // Leaving a game and starting another, as the app does: shut the core down,
+    // load it again in the same process, play a little, shut it down again.
+    if (qEnvironmentVariableIsSet("GT_RELOAD")) {
+        core.unload();
+        std::printf("unload ok\n");
+        std::fflush(stdout);
+        if (!core.load(args[1]) || !core.initialize(&frontend, bios, saves.path()) || !core.loadGame(game)) {
+            std::printf("reload failed: %s\n", qPrintable(core.errorString()));
+            return 1;
+        }
+        frontend.maxColors = 0;
+        for (int i = 0; i < 600; ++i) {
+            frontend.sampleNext = (i % 30) == 29;
+            core.run();
+        }
+        core.unload();
+        std::printf("reload ok %d\n", frontend.maxColors);
+        std::fflush(stdout);
+    }
+    // Otherwise skip shutting the core down: the result is already printed.
     std::_Exit(0);
 }

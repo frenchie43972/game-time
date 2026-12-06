@@ -2,6 +2,7 @@
 
 #include "core/Paths.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QHash>
@@ -22,6 +23,19 @@ QString downloadUrl()
 bool isInstalled()
 {
     return QFileInfo::exists(libraryDir() + QStringLiteral("/.installed"));
+}
+
+QString bundledDir()
+{
+    // Next to the program when installed; in the source tree when run from a build folder.
+    QDir dir(QCoreApplication::applicationDirPath());
+    for (int i = 0; i < 5; ++i) {
+        if (dir.exists(QStringLiteral("data/cheats")))
+            return dir.absoluteFilePath(QStringLiteral("data/cheats"));
+        if (!dir.cdUp())
+            break;
+    }
+    return QString();
 }
 
 QString titleKey(const QString &name)

@@ -21,6 +21,17 @@ Item {
 
     function playSelected() { if (selectedId > 0) Library.play(selectedId) }
 
+    // Close the details panel once a game starts, so it isn't still open on return.
+    Connections {
+        target: GameController
+        function onRunningChanged() {
+            if (GameController.running) {
+                detailsDrawer.close()
+                root.selectedId = 0
+            }
+        }
+    }
+
     FileDialog {
         id: fileDialog
         title: "Open a game"
